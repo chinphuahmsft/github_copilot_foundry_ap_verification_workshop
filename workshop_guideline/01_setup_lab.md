@@ -12,7 +12,18 @@ In Codespaces, confirm GitHub Copilot is signed in. For a local machine, install
 
 ## Connect to Foundry
 
-Sign in at [ai.azure.com](https://ai.azure.com) and open the instructor-provided project. Confirm the chat deployment is ready under **Build > Models**. Ask the instructor if you cannot access it.
+1. Sign in at [portal.azure.com](https://portal.azure.com) with the account provided by the instructor. Complete your organization's MFA prompts if asked.
+
+   ![Example Microsoft Authenticator setup prompt](../images/lab1-azure-sign-in.png)
+   ![Example Azure portal home page after sign-in](../images/lab1-azure-portal.png)
+
+2. Open [ai.azure.com](https://ai.azure.com) and select the instructor-provided Foundry project. Confirm the chat deployment is ready under **Build > Models**. Ask the instructor if you cannot access it.
+
+   If you have Azure portal access to the workshop resource group, you can also find the Foundry resource under **Resource groups**. This example has identifying details removed:
+
+   ![Example Azure resource group containing Foundry resources](../images/lab1-azure-resource-group.png)
+
+Never share passwords, API keys, MFA enrollment QR codes or recovery codes in chat or screenshots.
 
 For the Foundry SDK labs, sign in with the Azure CLI using the same account:
 
