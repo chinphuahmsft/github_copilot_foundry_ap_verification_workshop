@@ -50,11 +50,9 @@ Review the agent's three reports in `.github/ux-feedback/` and the delegated too
 
 ## Explore Copilot customizations
 
-- **Instructions:** open `.github/copilot-instructions.md` and the frontend instructions. Ask where API keys belong.
-- **Skills:** type `/` in Chat and try `/teach` in a disposable copy of the workspace. Skills already in `.github/skills/` are discovered automatically.
-- **Agents:** select a workspace agent from Chat's **Agent** dropdown, or ask the general agent to delegate to it. In Copilot CLI, `/agent` opens the agent selector.
+In Copilot Chat, open **Open Customizations** or run **Chat: Open Customizations** from the Command Palette. Inspect **Agents**, **Instructions**, **Skills**, **Tools** and **MCP Servers**.
 
-The Code Review and Security Review profiles are in `.github/agents/`. Do not treat demo data or outcomes as client policy.
+Instructions apply by scope. Type `/` to find skills; try `/teach` only in a disposable copy. Select a workspace agent from the **Agent** dropdown or ask the general agent to delegate. Check chat activity to confirm which tools ran; the customization list only shows what is available.
 
 **Checkpoint:** app starts, the selected sample's rules result is shown, and the offline checks pass.
 
