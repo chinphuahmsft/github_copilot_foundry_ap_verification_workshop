@@ -11,6 +11,8 @@ Build a local Thai AP review app from data/meeting_transcript.txt.
 Use the existing synthetic Contoso fixtures and repository rules.
 Create the React/Vite frontend in src/frontend/ and FastAPI backend in
 src/backend/. Include invoice review, a reviewer queue and chat.
+Use CU prebuilt Layout followed by GenAI for invoice extraction, without
+configuring CU model defaults or creating custom analyzers.
 Keep AI and credentials in Python. Do not invent client rules or integrations.
 ```
 

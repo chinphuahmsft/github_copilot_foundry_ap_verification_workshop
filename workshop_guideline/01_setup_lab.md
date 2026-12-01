@@ -39,7 +39,7 @@ python src/scripts/00_check_setup.py
 
 If a package is missing, ask the instructor to install the workshop dependencies.
 
-Do not run Content Understanding `--setup` or `--recreate` on the shared resource.
+The labs use the prebuilt Content Understanding Layout analyzer; no CU model defaults or custom analyzer setup is needed.
 
 ## Verify offline
 

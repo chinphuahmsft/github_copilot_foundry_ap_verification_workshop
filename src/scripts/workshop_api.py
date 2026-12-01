@@ -23,7 +23,7 @@ def _load(filename: str, module_name: str):
     return module
 
 
-def extract_invoice(file_path: str | Path, *, method: str = "cu-fields") -> dict:
+def extract_invoice(file_path: str | Path, *, method: str = "layout-genai") -> dict:
     """Extract a PDF or image invoice with Content Understanding.
 
     method="cu-fields" uses the custom field analyzer; method="layout-genai" uses Layout + chat model.

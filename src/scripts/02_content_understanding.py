@@ -1,14 +1,10 @@
-"""Extract Thai invoice fields two ways with Azure Content Understanding and compare them.
+"""Extract Thai invoice fields with Content Understanding Layout and GenAI.
 
-Method A, layout-genai: Content Understanding prebuilt-layout returns Markdown text and
-tables, then a chat model turns that Markdown into JSON with a strict schema.
+The default method uses prebuilt-layout to return Markdown text and tables, then
+a chat model turns that Markdown into JSON with a strict schema.
 
-Method B, cu-fields: a custom Content Understanding analyzer (based on prebuilt-document)
-extracts the same fields directly from the file, with confidence scores and grounding.
-
-    python src/scripts/02_content_understanding.py --setup          # once per resource
-    python src/scripts/02_content_understanding.py                  # compare both methods
-    python src/scripts/02_content_understanding.py data/invoices/INV-BEL-7781_scan.png --method cu-fields
+    python src/scripts/02_content_understanding.py
+    python src/scripts/02_content_understanding.py data/invoices/INV-BEL-7781_scan.png
 """
 
 from __future__ import annotations
@@ -313,7 +309,7 @@ def extract_cu_fields(file_path: Path, cfg: dict[str, str]) -> dict:
     return cu_fields_to_invoice(content["fields"])
 
 
-def extract_invoice(file_path: Path, cfg: dict[str, str], method: str = "cu-fields") -> dict:
+def extract_invoice(file_path: Path, cfg: dict[str, str], method: str = "layout-genai") -> dict:
     if method == "layout-genai":
         return extract_layout_genai(file_path, cfg)
     if method == "cu-fields":
@@ -394,7 +390,7 @@ def print_comparison(name: str, results: dict[str, tuple[dict, float]], truth: d
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", nargs="?", type=Path)
-    parser.add_argument("--method", choices=(*METHODS, "compare"), default="compare")
+    parser.add_argument("--method", choices=(*METHODS, "compare"), default="layout-genai")
     parser.add_argument("--setup", action="store_true", help="Set model defaults and create the custom analyzer.")
     parser.add_argument("--recreate", action="store_true", help="Delete and recreate the custom analyzer.")
     args = parser.parse_args()

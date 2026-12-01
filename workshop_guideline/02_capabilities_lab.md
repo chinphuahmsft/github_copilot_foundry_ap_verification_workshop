@@ -31,7 +31,7 @@ python src/scripts/02_content_understanding.py --method layout-genai data/invoic
 python src/scripts/02_content_understanding.py --method layout-genai data/invoices/INV-BEL-7781_scan.png
 ```
 
-These commands use the prebuilt layout analyzer. Do not change shared Content Understanding defaults.
+These commands use the prebuilt Layout analyzer, followed by the chat model to extract fields. No CU model defaults or custom analyzer setup is needed.
 
 ![Content Understanding script help](../images/lab2-cu-cli-terminal.png)
 

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sqlite3
+import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -149,6 +151,75 @@ class PythonWorkshopTests(unittest.TestCase):
         self.assertEqual(result["vendor_tax_id"], "0105562223334")
         truth = self.invoices["INV-TTS-2026-118.pdf"]
         self.assertTrue(all(row["match"] for row in cu.compare_to_truth(result, truth)))
+
+    def test_setup_checks_only_the_models_and_layout_used_by_the_lab(self):
+        setup = importlib.import_module("src.scripts.00_check_setup")
+        cfg = {
+            "endpoint": "https://example.test/",
+            "cu_endpoint": "https://example.test/",
+            "api_key": "test-key",
+            "chat_deployment": "test-chat",
+        }
+        client = SimpleNamespace(responses=SimpleNamespace(
+            create=unittest.mock.Mock(return_value=SimpleNamespace(output_text="ready"))
+        ))
+        with patch.object(setup, "config", return_value=cfg), \
+                patch.object(setup, "client_for", return_value=client), \
+                patch.object(setup.urllib.request, "urlopen") as urlopen, \
+                patch("builtins.print"), self.assertRaises(SystemExit) as exit_code:
+            setup.main()
+        self.assertEqual(exit_code.exception.code, 0)
+        urlopen.assert_called_once()
+        self.assertIn("/analyzers/prebuilt-layout?", urlopen.call_args.args[0].full_url)
+
+        with patch.object(setup, "config", return_value=cfg), \
+                patch.object(setup, "client_for", return_value=client), \
+                patch.object(setup.urllib.request, "urlopen", side_effect=OSError("unreachable")), \
+                patch("builtins.print") as output, self.assertRaises(SystemExit) as exit_code:
+            setup.main()
+        self.assertEqual(exit_code.exception.code, 1)
+        self.assertTrue(any("Content Understanding Layout" in str(call) and "FAIL" in str(call)
+                            for call in output.call_args_list))
+
+    def test_layout_is_the_default_for_the_script_and_workshop_api(self):
+        cu = importlib.import_module("src.scripts.02_content_understanding")
+        path = DATA / "invoices" / "INV-TTS-2026-118.pdf"
+        with patch.object(cu, "extract_layout_genai", return_value={"invoice_number": "test"}) as layout:
+            self.assertEqual(cu.extract_invoice(path, self.CFG)["invoice_number"], "test")
+            layout.assert_called_once_with(path, self.CFG)
+
+        with patch.object(cu, "config", return_value=self.CFG), \
+                patch.object(cu, "extract_invoice", return_value={}) as extract, \
+                patch.object(sys, "argv", ["02_content_understanding.py"]), patch("builtins.print"):
+            cu.main()
+        extract.assert_called_once_with(path, self.CFG, "layout-genai")
+
+        with patch.object(workshop_api, "_load", return_value=cu), \
+                patch.object(workshop_api, "config", return_value=self.CFG), \
+                patch.object(cu, "extract_invoice", return_value={}) as extract:
+            workshop_api.extract_invoice(path)
+        extract.assert_called_once_with(path, self.CFG, "layout-genai")
+
+    def test_pipeline_defaults_to_layout_extraction(self):
+        pipeline = importlib.import_module("src.scripts.05_ap_verification_pipeline")
+        filename = "INV-TTS-2026-118.pdf"
+        path = DATA / "invoices" / filename
+        cfg = {"chat_deployment": "test"}
+        client = SimpleNamespace(responses=SimpleNamespace(
+            create=unittest.mock.Mock(return_value=SimpleNamespace(output_text="memo"))
+        ))
+        extractor = SimpleNamespace(extract_invoice=unittest.mock.Mock(return_value=self.invoices[filename]))
+        policy = SimpleNamespace(
+            ensure_policy_vector_store=unittest.mock.Mock(return_value=("store", False, None)),
+            ask_policy=unittest.mock.Mock(return_value="policy"),
+        )
+        with patch.object(pipeline, "config", return_value=cfg), \
+                patch.object(pipeline, "client_for", return_value=client), \
+                patch.object(pipeline, "_load_module", side_effect=[policy, extractor]), \
+                patch.object(sys, "argv", ["05_ap_verification_pipeline.py", str(path)]), \
+                patch("builtins.print"):
+            pipeline.main()
+        extractor.extract_invoice.assert_called_once_with(path, cfg, "layout-genai")
 
     def test_cu_fields_map_to_invoice_and_score_against_ground_truth(self):
         cu = workshop_api._load("02_content_understanding.py", "ap_cu_map_test")

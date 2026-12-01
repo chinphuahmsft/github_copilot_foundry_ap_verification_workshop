@@ -45,8 +45,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("files", nargs="*", type=Path)
     parser.add_argument("--offline", action="store_true", help="Use ground-truth extraction; skip all Foundry calls.")
-    parser.add_argument("--extractor", choices=("cu-fields", "layout-genai"), default="cu-fields",
-                        help="Content Understanding fields (default) or Layout + GenAI.")
+    parser.add_argument("--extractor", choices=("cu-fields", "layout-genai"), default="layout-genai",
+                        help="Layout + GenAI (default) or Content Understanding fields.")
     args = parser.parse_args()
     targets = args.files or sorted(INVOICE_DIR.glob("*.pdf"))
     truth = json.loads(GROUND_TRUTH.read_text(encoding="utf-8"))
