@@ -54,35 +54,21 @@ In Copilot Chat, open **Open Customizations** or run **Chat: Open Customizations
 
 Instructions apply by scope. The customization panel shows what is available; chat activity shows what was actually used.
 
-With the app running, open a terminal from the repository root and create a disposable teaching workspace. Copy the generated app source without dependencies, build output or `.env` files:
-
-```bash
-TEACH_DIR="$(mktemp -d)"
-git clone . "$TEACH_DIR"
-rsync -a --exclude='node_modules/' --exclude='dist/' --exclude='__pycache__/' --exclude='.env*' src/backend src/frontend "$TEACH_DIR/src/"
-cd "$TEACH_DIR"
-copilot
-```
-
-In that CLI session, explicitly invoke `/teach` to learn the app architecture:
+With the app running, invoke `/teach` in VS Code Copilot Chat to learn the app architecture:
 
 ```text
 /teach Explain the architecture of the app we built, including its frontend, backend, and verify_invoice.
 ```
 
-Then open another Copilot CLI session in the original repository and run:
+The skill creates learning files in the workspace. Review them before keeping or committing them.
+
+Next, open Copilot CLI in the VS Code integrated terminal and run:
 
 ```text
-/fleet In parallel, use @user-experience-standin to review the running app and use the workspace security-review skill in .github/skills/security-review/SKILL.md to review the app for vulnerabilities. Return separate findings; do not edit application code.
+/fleet In parallel, use @user-experience-standin to review the running app and use the workspace security-review skill in .github/skills/security-review/SKILL.md to review the app for vulnerabilities. Explain how /fleet delegates work to subagents and how to inspect their activity. Return separate findings; do not edit application code.
 ```
 
-While `/fleet` runs, invoke `/teach` again in the disposable workspace:
-
-```text
-/teach Explain how /fleet delegates work to subagents and how to inspect their activity.
-```
-
-Use `/tasks` in the original session to inspect the reviews. Check that the UX agent and security-review **skill** were actually used. `/teach` requires explicit invocation and writes learning files in the disposable workspace; it cannot be nested inside `/fleet`. `/fleet` is a Copilot CLI command, not a VS Code Chat slash command.
+Use `/tasks` in Copilot CLI to inspect the reviews. Check that the UX agent and security-review **skill** were actually used. `/fleet` is a Copilot CLI command, not a VS Code Chat slash command.
 
 **Checkpoint:** app starts, the selected sample's rules result is shown, and the offline checks pass.
 
