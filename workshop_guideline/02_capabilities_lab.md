@@ -43,7 +43,7 @@ python src/scripts/03_vector_search.py
 python src/scripts/03_vector_search.py "ต้องเก็บใบแจ้งหนี้ไว้นานเท่าไร?"
 ```
 
-Ask about the fictional policy's price variance and a bank-account change. Check the retrieved policy citation.
+Ask about the fictional policy's price variance and a bank-account change. The answer lists cited files and PDF page numbers. The script indexes each policy page separately; an existing vector store created with the whole PDF may show a file without a page number. File Search and model responses may incur Azure charges.
 
 ## Lab 2.4: Text2SQL (ask the database)
 

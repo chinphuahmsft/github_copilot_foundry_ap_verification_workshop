@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sqlite3
 import sys
 import unittest
@@ -57,6 +58,54 @@ class PythonWorkshopTests(unittest.TestCase):
         for sql in ("DELETE FROM invoices", "SELECT 1; DROP TABLE invoices", "PRAGMA table_info(invoices)"):
             with self.subTest(sql=sql), self.assertRaises(ValueError):
                 assert_read_only(sql)
+
+    def test_policy_answers_report_only_cited_files_and_pages(self):
+        policy = importlib.import_module("src.scripts.03_vector_search")
+        citations = [
+            SimpleNamespace(type="file_citation", filename="Contoso_AP_Invoice_Policy__page_0004.pdf", file_id="f4"),
+            SimpleNamespace(type="file_citation", filename="Contoso_AP_Invoice_Policy__page_0004.pdf", file_id="f4"),
+            SimpleNamespace(type="file_citation", filename="older-policy.pdf", file_id="old"),
+        ]
+        response = SimpleNamespace(
+            output_text="คำตอบ",
+            output=[SimpleNamespace(type="message", content=[SimpleNamespace(annotations=citations)])],
+        )
+        client = SimpleNamespace(responses=SimpleNamespace(create=unittest.mock.Mock(return_value=response)))
+        answer = policy.ask_policy(client, "store", "คำถาม", "test")
+        self.assertIn("Contoso_AP_Invoice_Policy.pdf, หน้า 4", answer)
+        self.assertEqual(answer.count("หน้า 4"), 1)
+        self.assertIn("older-policy.pdf, ไม่ระบุหน้า", answer)
+        response.output = []
+        self.assertIn("ไม่พบแหล่งอ้างอิงในคำตอบ", policy.ask_policy(client, "store", "คำถาม", "test"))
+
+    def test_policy_index_uses_single_page_files_and_cleans_up_on_failure(self):
+        policy = importlib.import_module("src.scripts.03_vector_search")
+        client = unittest.mock.Mock()
+        client.vector_stores.create.return_value = SimpleNamespace(id="store")
+        pages = PdfReader(policy.POLICY_PDF).pages
+        client.files.create.side_effect = [SimpleNamespace(id=f"file-{i}") for i in range(len(pages))]
+        with patch.dict(os.environ, {"AP_POLICY_VECTOR_STORE_ID": ""}):
+            store, created, file_ids = policy.ensure_policy_vector_store(client)
+        self.assertEqual((store, created), ("store", True))
+        self.assertEqual(len(file_ids), len(pages))
+        for i, call in enumerate(client.files.create.call_args_list, start=1):
+            page_file = call.kwargs["file"]
+            self.assertEqual(page_file.name, f"{policy.POLICY_PDF.stem}__page_{i:04}.pdf")
+            self.assertEqual(len(PdfReader(page_file).pages), 1)
+
+        client = unittest.mock.Mock()
+        client.vector_stores.create.return_value = SimpleNamespace(id="store")
+        client.files.create.side_effect = [SimpleNamespace(id="file-1"), RuntimeError("upload failed")]
+        with patch.dict(os.environ, {"AP_POLICY_VECTOR_STORE_ID": ""}), \
+                self.assertRaisesRegex(RuntimeError, "upload failed"):
+            policy.ensure_policy_vector_store(client)
+        client.vector_stores.delete.assert_called_once_with("store")
+        client.files.delete.assert_called_once_with("file-1")
+
+        client = unittest.mock.Mock()
+        with patch.dict(os.environ, {"AP_POLICY_VECTOR_STORE_ID": "existing"}):
+            self.assertEqual(policy.ensure_policy_vector_store(client), ("existing", False, []))
+        client.vector_stores.create.assert_not_called()
 
     def test_statement_data_is_available_to_read_only_agents(self):
         sql = (
@@ -241,7 +290,7 @@ class PythonWorkshopTests(unittest.TestCase):
         ))
         extractor = SimpleNamespace(extract_invoice=unittest.mock.Mock(return_value=self.invoices[filename]))
         policy = SimpleNamespace(
-            ensure_policy_vector_store=unittest.mock.Mock(return_value=("store", False, None)),
+            ensure_policy_vector_store=unittest.mock.Mock(return_value=("store", False, [])),
             ask_policy=unittest.mock.Mock(return_value="policy"),
         )
         with patch.object(pipeline, "config", return_value=cfg), \

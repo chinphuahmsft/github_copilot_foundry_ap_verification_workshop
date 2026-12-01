@@ -55,7 +55,7 @@ def main() -> None:
     extract_module = None
     vector_store_id = None
     vector_store_created = False
-    policy_file_id = None
+    policy_file_ids = []
     cfg = client = None
 
     if not args.offline:
@@ -63,7 +63,7 @@ def main() -> None:
         client = client_for(cfg)
         policy_module = _load_module("03_vector_search.py", "ap_policy_search")
         extract_module = _load_module("02_content_understanding.py", "ap_content_understanding")
-        vector_store_id, vector_store_created, policy_file_id = policy_module.ensure_policy_vector_store(client)
+        vector_store_id, vector_store_created, policy_file_ids = policy_module.ensure_policy_vector_store(client)
 
     try:
         for path in targets:
@@ -125,7 +125,7 @@ def main() -> None:
     finally:
         if vector_store_created and vector_store_id and client:
             client.vector_stores.delete(vector_store_id)
-            if policy_file_id:
+            for policy_file_id in policy_file_ids:
                 client.files.delete(policy_file_id)
             print("\nDeleted the temporary policy vector store.")
         db.close()

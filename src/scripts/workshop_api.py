@@ -37,7 +37,7 @@ def _policy_store() -> tuple[object, str]:
     cfg = config()
     client = client_for(cfg)
     module = _load("03_vector_search.py", "ap_policy_search")
-    vector_store_id, _created, _file_id = module.ensure_policy_vector_store(client)
+    vector_store_id, _created, _file_ids = module.ensure_policy_vector_store(client)
     return client, vector_store_id
 
 
