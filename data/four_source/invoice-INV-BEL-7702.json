@@ -1,0 +1,14 @@
+{
+  "document_type": "invoice",
+  "invoice_number": "INV-BEL-7702",
+  "po_number": "PO-2026-0092",
+  "document_date": "2026-09-20",
+  "buyer_name": "บริษัท คอนโทโซ (ประเทศไทย) จำกัด",
+  "buyer_tax_id": "0105560000001",
+  "vendor_name": "บริษัท บางกอกเอ็กซ์เพรสโลจิสติกส์ จำกัด",
+  "vendor_tax_id": "0105559876543",
+  "subtotal": 40800.0,
+  "vat": 2856.0,
+  "total": 43656.0,
+  "currency": "THB"
+}

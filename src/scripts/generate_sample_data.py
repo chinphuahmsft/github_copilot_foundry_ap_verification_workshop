@@ -6,6 +6,7 @@ Outputs:
   data/invoices/*.pdf                      Incoming vendor invoices for extraction
   data/invoices/INV-BEL-7781_scan.png      "Scanned" invoice image for Content Understanding
   data/invoices/ground_truth.json          Expected extraction per file (to score extraction, or skip it offline)
+  data/four_source/*.pdf                   Separate historical invoice and tax-invoice examples
 
 Usage:
   pip install -r requirements.txt
@@ -390,6 +391,33 @@ def thai_styles():
     return styles
 
 
+def render_four_source_documents() -> None:
+    directory = DATA / "four_source"
+    styles = thai_styles()
+    normal = styles["Normal"]
+    for stem, title in (("invoice-INV-BEL-7702", "ใบแจ้งหนี้"),
+                        ("tax-invoice-INV-BEL-7702", "ใบกำกับภาษี")):
+        source = json.loads((directory / f"{stem}.json").read_text(encoding="utf-8"))
+        identifier = source.get("tax_invoice_number", source["invoice_number"])
+        doc = SimpleDocTemplate(str(directory / f"{stem}.pdf"), pagesize=A4)
+        lines = [
+            Paragraph(title, styles["Title"]),
+            Spacer(1, 8 * mm),
+            Paragraph(f"เลขที่เอกสาร: {identifier}<br/>เลขที่ใบแจ้งหนี้: {source['invoice_number']}<br/>"
+                      f"เลขที่ใบสั่งซื้อ: {source['po_number']}<br/>วันที่เอกสาร (ค.ศ.): {source['document_date']}", normal),
+            Spacer(1, 6 * mm),
+            Paragraph(f"ผู้ซื้อ: {source['buyer_name']}<br/>เลขประจำตัวผู้เสียภาษี: {source['buyer_tax_id']}<br/>"
+                      f"ผู้ขาย: {source['vendor_name']}<br/>เลขประจำตัวผู้เสียภาษี: {source['vendor_tax_id']}", normal),
+            Spacer(1, 6 * mm),
+            Paragraph(f"ยอดก่อนภาษี: {money(source['subtotal'])} THB<br/>"
+                      f"ภาษีมูลค่าเพิ่ม: {money(source['vat'])} THB<br/>"
+                      f"ยอดรวมภาษี: {money(source['total'])} THB", normal),
+            Spacer(1, 12 * mm),
+            Paragraph("เอกสารและข้อมูลสมมติสำหรับการฝึกอบรมเท่านั้น ไม่ใช่เอกสารภาษีจริง", normal),
+        ]
+        doc.build(lines)
+
+
 def invoice_model(spec: dict) -> dict:
     vendor = VENDOR_BY_ID[spec["vendor_id"]]
     po_lines = PO_BY_NUMBER[spec["po_number"]][6]
@@ -655,6 +683,7 @@ def ground_truth(inv: dict) -> dict:
 
 def main() -> None:
     INVOICES.mkdir(parents=True, exist_ok=True)
+    render_four_source_documents()
     (DATA / "ap_database.sql").write_text(build_sql(), encoding="utf-8")
     render_policy_pdf(DATA / "Contoso_AP_Invoice_Policy.pdf")
     truth = {}

@@ -136,6 +136,46 @@ class PythonWorkshopTests(unittest.TestCase):
             result = text2sql.text2sql(client, "เปรียบเทียบรายการจ่าย", {"chat_deployment": "test"})
         self.assertEqual(result["rows"], rows)
 
+    def test_four_source_documents_link_to_historical_records(self):
+        documents = DATA / "four_source"
+        invoice = json.loads((documents / "invoice-INV-BEL-7702.json").read_text(encoding="utf-8"))
+        tax = json.loads((documents / "tax-invoice-INV-BEL-7702.json").read_text(encoding="utf-8"))
+        for field in ("invoice_number", "po_number", "document_date", "buyer_name", "buyer_tax_id",
+                      "vendor_name", "vendor_tax_id", "subtotal", "vat", "total", "currency"):
+            with self.subTest(field=field):
+                self.assertEqual(invoice[field], tax[field])
+        for stem, title, source in (
+            ("invoice-INV-BEL-7702", "ใบแจ้งหนี้", invoice),
+            ("tax-invoice-INV-BEL-7702", "ใบกำกับภาษี", tax),
+        ):
+            with self.subTest(document=stem):
+                pages = PdfReader(documents / f"{stem}.pdf").pages
+                self.assertEqual(len(pages), 1)
+                text = pages[0].extract_text()
+                for expected in (title, source["invoice_number"], source["po_number"],
+                                 source["document_date"], source["vendor_name"], source["vendor_tax_id"],
+                                 source["buyer_name"], source["buyer_tax_id"], "40,800.00",
+                                 "2,856.00", "43,656.00"):
+                    self.assertIn(expected, text)
+                if "tax_invoice_number" in source:
+                    self.assertIn(source["tax_invoice_number"], text)
+        row = self.conn.execute(
+            """SELECT i.po_number, i.invoice_date, i.subtotal, i.vat_amount, i.total_amount,
+                      v.vendor_name, v.tax_id, p.net_paid, p.wht_amount, b.debit_amount
+               FROM invoices i JOIN vendors v ON v.vendor_id = i.vendor_id
+               JOIN payments p ON p.invoice_id = i.invoice_id
+               JOIN bank_statement_entries b ON b.payment_reference = i.invoice_number
+               WHERE i.invoice_number = ? AND i.status = 'PAID'""",
+            (invoice["invoice_number"],),
+        ).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual((row["po_number"], row["invoice_date"], row["subtotal"], row["vat_amount"],
+                          row["total_amount"], row["vendor_name"], row["tax_id"]),
+                         (invoice["po_number"], invoice["document_date"], invoice["subtotal"], invoice["vat"],
+                          invoice["total"], invoice["vendor_name"], invoice["vendor_tax_id"]))
+        self.assertEqual(row["net_paid"], invoice["total"] - row["wht_amount"])
+        self.assertEqual(row["net_paid"] - row["debit_amount"], 448)
+
     def test_thai_invoices_remain_consistent_with_database_and_ocr(self):
         ocr = workshop_api._load("02_content_understanding.py", "ap_cu_test")
         for filename, invoice in self.invoices.items():
