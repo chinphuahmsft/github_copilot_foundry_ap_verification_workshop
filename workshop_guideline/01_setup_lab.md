@@ -25,31 +25,25 @@ In Codespaces, confirm GitHub Copilot is signed in. For a local machine, install
 
 Never share passwords, API keys, MFA enrollment QR codes or recovery codes in chat or screenshots.
 
-For the Foundry SDK labs, sign in with the Azure CLI using the same account:
-
-```bash
-az login
-```
-
 Copy `.env.template` to `.env` and fill in the endpoint, key and deployment values provided by the instructor:
 
 ```bash
 cp .env.template .env
 ```
 
-Install dependencies and check configuration:
+Use the instructor-prepared Python environment and check configuration:
 
 ```bash
-uv pip install --python "$(command -v python3)" -r requirements.txt
 python src/scripts/00_check_setup.py
 ```
+
+If a package is missing, ask the instructor to install the workshop dependencies.
 
 Do not run Content Understanding `--setup` or `--recreate` on the shared resource.
 
 ## Verify offline
 
 ```bash
-uv pip install --python "$(command -v python3)" -r requirements.txt
 python -m unittest discover -s src/scripts -p 'test_*.py'
 python src/scripts/05_ap_verification_pipeline.py --offline
 ```

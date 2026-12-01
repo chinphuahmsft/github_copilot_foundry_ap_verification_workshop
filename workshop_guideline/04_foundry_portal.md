@@ -4,15 +4,12 @@
 
 This lab uses fictional Contoso policy data. It requires the **Foundry User** role and a ready chat deployment.
 
-## Create the agent
+## Create an agent in the portal
 
-Using the Azure CLI session from Lab 1, set a unique `AP_AGENT_SUFFIX` in `.env`, then run:
-
-```bash
-python -m src.scripts.10_publish_policy_agent
-```
-
-In [Foundry](https://ai.azure.com), open **Build > Agents**, select `APPolicyAgent-<suffix>`, and attach File Search to `data/Contoso_AP_Invoice_Policy.pdf`.
+1. In [Foundry](https://ai.azure.com), open your project and go to **Build > Agents**.
+2. Create a prompt agent named `APPolicyPortal-<your-unique-suffix>` and select the ready chat model deployment.
+3. Add File Search, upload `data/Contoso_AP_Invoice_Policy.pdf` to a vector store and attach it to the agent. Wait for the file to finish processing.
+4. Enter the instructions below and save the agent.
 
 ![Foundry Instructions field](../images/lab4-foundry-agent-instructions.png)
 
@@ -24,9 +21,7 @@ Use these instructions:
 นโยบายนี้เป็นข้อมูลจำลองสำหรับการอบรม ห้ามอนุมัติหรือจ่ายเงิน
 ```
 
-Save and test the agent.
-
-## Test it
+## Test the portal agent
 
 Ask:
 
@@ -41,9 +36,27 @@ Inspect the bank-question trace. Which policy chunks were retrieved?
 
 ## Optional: call the agent from Python
 
-Open **Code > Python** and run the sample using your Lab 1 Azure CLI session:
+Select your portal agent, open **Code > Python** and follow the sample's authentication instructions:
 
 ![Foundry Code tab](../images/lab4-foundry-code-tab.png)
+
+## Create an agent with Python
+
+The script creates a **separate** prompt agent, `APPolicyAgent-<suffix>`. It does not update the portal agent or attach File Search.
+
+Set a unique `AP_AGENT_SUFFIX` in `.env`. The publishing script uses Azure identity, not the API key. Unless your instructor has configured another supported Azure credential, sign in with the Azure CLI:
+
+```bash
+az login
+```
+
+Then run:
+
+```bash
+python -m src.scripts.10_publish_policy_agent
+```
+
+Find the new agent in **Build > Agents** and compare its model and instructions with your portal agent. If the name already exists, choose another suffix.
 
 **Takeaway:** instructions guide the agent; File Search provides relevant policy evidence. This Foundry agent does not automatically use Copilot skills.
 
