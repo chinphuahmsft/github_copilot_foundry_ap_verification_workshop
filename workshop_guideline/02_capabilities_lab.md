@@ -75,4 +75,13 @@ EXTRACT (Content Understanding) -> RULES (verify.py decides) -> POLICY (File Sea
 
 `verify_invoice` alone decides the synthetic outcome. The model only explains it.
 
+Verify the received quantities for `PO-2026-0103` in the fictional database:
+
+```bash
+python src/scripts/04_text2sql.py "สำหรับ PO-2026-0103 ได้รับสินค้าเฉพาะรหัส LOG-BKK-RYG แล้วทั้งหมดกี่หน่วย โดยไม่รวมรหัสสินค้าอื่น?"
+python src/scripts/04_text2sql.py "สำหรับ PO-2026-0103 ได้รับสินค้าเฉพาะรหัส LOG-FUEL แล้วทั้งหมดกี่หน่วย โดยไม่รวมรหัสสินค้าอื่น?"
+```
+
+Expected received quantities: **100** for `LOG-BKK-RYG` and **5** for `LOG-FUEL`, compared with invoiced quantities of **120** and **6**. Inspect the generated SQL and rows: each query must filter by both PO number and item code, joining `grn_lines` to `po_lines` on `po_number` and `line_no`. A result of **105** combines both items and does not answer either item-specific question.
+
 Continue to [Lab 3](03_agentdev.md).
