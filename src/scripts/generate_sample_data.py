@@ -63,6 +63,7 @@ VENDORS = [
     ("V004", "บริษัท เชียงใหม่ผลิตภัณฑ์กระดาษ จำกัด", "0505553334445", "GOODS", 0, "ธนาคารกรุงไทย", "456-7-89012-3", 30, "ACTIVE", "+66 53 444 5004", "77 ถนนห้วยแก้ว อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200"),
     ("V005", "บริษัท อันดามันมาร์เก็ตติ้งเอเจนซี จำกัด", "0835554445556", "ADVERTISING", 2, "ธนาคารกสิกรไทย", "567-8-90123-4", 30, "BLOCKED", "+66 76 555 6005", "9 ถนนหาดป่าตอง อำเภอกะทู้ จังหวัดภูเก็ต 83150"),
     ("V006", "บริษัท พระรามบริหารทรัพย์สิน จำกัด", "0105547778889", "RENTAL", 5, "ธนาคารกรุงเทพ", "678-9-01234-5", 15, "ACTIVE", "+66 2 666 7006", "1 ถนนพระราม 9 เขตห้วยขวาง กรุงเทพมหานคร 10310"),
+    ("V007", "Example Office Services Co., Ltd.", "0105500000007", "SERVICES", 3, "Example Bank", "700-0-00007-0", 30, "ACTIVE", "+66 2 000 0007", "7 Example Road, Bangkok"),
 ]
 VENDOR_BY_ID = {v[0]: v for v in VENDORS}
 
@@ -92,6 +93,8 @@ PURCHASE_ORDERS = [
     ("PO-2026-0104", "V004", "2026-10-15", "ธุรการ", "นก ส.", "OPEN",
      [("PAP-RCY-A4", "กระดาษถ่ายเอกสาร A4 รีไซเคิล (ต่อรีม)", 200, 115.00),
       ("CUP-8OZ-50", "แก้วกระดาษ 8 ออนซ์ (แพ็กละ 50 ใบ)", 40, 95.00)]),
+    ("PO-2026-0105", "V007", "2026-11-01", "Administration", "Workshop user", "OPEN",
+     [("SVC-OFFICE", "Office support service", 2, 1000.00)]),
 ]
 PO_BY_NUMBER = {p[0]: p for p in PURCHASE_ORDERS}
 
@@ -109,9 +112,10 @@ GOODS_RECEIPTS = [
     ("GRN-2026-0205", "PO-2026-0103", "2026-10-31", "อนันต์ ก.", {1: 100, 2: 5}),
     ("GRN-2026-0207", "PO-2026-0104", "2026-11-03", "นก ส.", {1: 200, 2: 40}),
     ("GRN-2026-0212", "PO-2026-0010", "2026-11-01", "สมศักดิ์ พ.", {1: 1}),
+    ("GRN-2026-0213", "PO-2026-0105", "2026-11-08", "Workshop user", {1: 2}),
 ]
 
-# Invoices already in the AP system (history). The 4 new PDFs in data/invoices are NOT here:
+# Invoices already in the AP system (history). The new PDFs in data/invoices are NOT here:
 # they are the incoming invoices the workshop app must verify.
 # invoice_id, invoice_number, vendor_id, po_number, invoice_date, due_date, subtotal,
 # currency, status, approved_by, notes
@@ -134,6 +138,15 @@ PAYMENTS = [
     (3, 3, "2026-10-06", "BANK_TRANSFER"),
     (4, 4, "2026-10-20", "BANK_TRANSFER"),
     (5, 5, "2026-10-15", "BANK_TRANSFER"),
+]
+
+# statement_entry_id, transaction_date, payment_reference, debit_amount, currency, description
+BANK_STATEMENT_ENTRIES = [
+    ("BST-001", "2026-08-15", "INV-RPM-2026-08", 81600.00, "THB", "โอนเงินผู้ขาย"),
+    ("BST-002", "2026-09-15", "INV-RPM-2026-09", 81600.00, "THB", "โอนเงินผู้ขาย"),
+    ("BST-003", "2026-10-06", "INV-SOS-2026-0388", 41730.00, "THB", "โอนเงินผู้ขาย"),
+    ("BST-004", "2026-10-20", "INV-BEL-7702", 42800.00, "THB", "โอนเงินผู้ขาย"),
+    ("BST-005", "2026-10-23", "UNKNOWN-2026-001", 5000.00, "THB", "รายการรอตรวจสอบ"),
 ]
 
 # ---------------------------------------------------------------------------
@@ -183,6 +196,18 @@ NEW_INVOICES = [
         "due_date": "2026-12-06",
         "lines": [(1, 200, 115.00), (2, 40, 95.00)],
         "bank": ("ธนาคารไทยพาณิชย์", "999-1-23456-7"),
+    },
+    {
+        "file": "INV-ENG-2026-001.pdf",
+        "scenario": "English-language fictional invoice matching PO and receipt -> APPROVED",
+        "invoice_number": "INV-ENG-2026-001",
+        "vendor_id": "V007",
+        "po_number": "PO-2026-0105",
+        "invoice_date": "2026-11-09",
+        "due_date": "2026-12-09",
+        "lines": [(1, 2, 1000.00)],
+        "bank": None,
+        "language": "en",
     },
 ]
 
@@ -283,6 +308,15 @@ CREATE TABLE payments (
   net_paid      REAL NOT NULL,                  -- gross_amount - wht_amount
   method        TEXT NOT NULL
 );
+
+CREATE TABLE bank_statement_entries (
+  statement_entry_id TEXT PRIMARY KEY,
+  transaction_date   TEXT NOT NULL,             -- ISO date
+  payment_reference  TEXT NOT NULL,             -- fictional reference; may not match an invoice
+  debit_amount       REAL NOT NULL,             -- outgoing amount in currency
+  currency           TEXT NOT NULL,
+  description        TEXT NOT NULL
+);
 """
 
 
@@ -330,6 +364,10 @@ def build_sql() -> str:
         out.append(
             f"INSERT INTO payments VALUES ({pid}, {iid}, {sql_str(d)}, {total}, {wht}, {r2(total - wht)}, {sql_str(method)});"
         )
+
+    out.append("\n-- fictional bank statement entries")
+    for entry in BANK_STATEMENT_ENTRIES:
+        out.append(f"INSERT INTO bank_statement_entries VALUES ({', '.join(sql_str(x) for x in entry)});")
     return "\n".join(out) + "\n"
 
 
@@ -382,6 +420,31 @@ def render_invoice_pdf(inv: dict, path: Path) -> None:
     small = ParagraphStyle("small", parent=styles["Normal"], fontSize=9, leading=15)
     title = ParagraphStyle("title", parent=styles["Title"], fontSize=20, alignment=2)
     doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm)
+
+    if inv.get("language") == "en":
+        flow = [
+            Paragraph("TAX INVOICE", styles["Title"]),
+            Paragraph(f"Vendor: {inv['vendor_name']}<br/>Address: {inv['vendor_address']}<br/>"
+                      f"Vendor tax ID: {inv['vendor_tax_id']}<br/>Customer: Contoso (Thailand) Co., Ltd.<br/>"
+                      f"Customer tax ID: {BUYER['tax_id']}", small),
+            Spacer(1, 6 * mm),
+            Paragraph(f"Invoice number: {inv['invoice_number']}<br/>Invoice date: {inv['invoice_date']}<br/>"
+                      f"Due date: {inv['due_date']}<br/>PO number: {inv['po_number']}", small),
+            Spacer(1, 6 * mm),
+            Paragraph(
+                f"Item: {inv['lines'][0]['code']} - {inv['lines'][0]['desc']}<br/>"
+                f"Quantity: {inv['lines'][0]['qty']}<br/>Unit price: {money(inv['lines'][0]['price'])} THB<br/>"
+                f"Subtotal: {money(inv['subtotal'])} THB<br/>VAT: {money(inv['vat'])} THB<br/>"
+                f"Total: {money(inv['total'])} THB",
+                small,
+            ),
+            Spacer(1, 6 * mm),
+            Paragraph(f"Please remit to: {inv['bank_name']}, Account No. {inv['bank_account']}", small),
+            Spacer(1, 6 * mm),
+            Paragraph("Fictional training document, not a real tax invoice.", small),
+        ]
+        doc.build(flow)
+        return
 
     header = Table(
         [[

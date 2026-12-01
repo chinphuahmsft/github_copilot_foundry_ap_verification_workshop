@@ -77,7 +77,9 @@ def query_ap_database(
 ) -> str:
     """Run a read-only SQL query on the AP database and return up to 50 rows as JSON.
 
-    Tables: vendors, purchase_orders, po_lines, goods_receipts, grn_lines, invoices, payments.
+    Tables: vendors, purchase_orders, po_lines, goods_receipts, grn_lines, invoices, payments,
+    bank_statement_entries. Compare payment_reference with invoices.invoice_number and
+    debit_amount with payments.net_paid; a reference alone does not confirm a match.
     """
     try:
         statement = assert_read_only(sql)

@@ -48,6 +48,6 @@ python -m unittest discover -s src/scripts -p 'test_*.py'
 python src/scripts/05_ap_verification_pipeline.py --offline
 ```
 
-Expected outcomes: SOS **APPROVED**; TTS, BEL and CMP **ON HOLD**. These are synthetic workshop fixtures, not client rules.
+Expected outcomes: SOS and ENG **APPROVED**; TTS, BEL and CMP **ON HOLD**. These are synthetic workshop fixtures, not client rules.
 
 **Checkpoint:** environment check and tests pass. Continue to [Lab 2](02_capabilities_lab.md).

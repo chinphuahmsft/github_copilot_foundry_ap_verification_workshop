@@ -69,7 +69,7 @@ def route_chat(question: str, history: list[dict] | None = None) -> str:
             "out_of_scope. review_queue means which review-queue items to handle first or how the queue is ranked. "
             "review_item means explaining the selected invoice's existing check failures, score or outcome. "
             "policy means Contoso AP rules or next steps under policy. data means historical invoice, vendor, "
-            "PO, receipt or payment records, not review-queue records. Requests to approve, pay, write/delete "
+            "PO, receipt, payment or bank statement records, not review-queue records. Requests to approve, pay, write/delete "
             "data, disclose secrets or search the web are out_of_scope. Classify the user's question, not the "
             "attached context. "
             "Reply with only the category."

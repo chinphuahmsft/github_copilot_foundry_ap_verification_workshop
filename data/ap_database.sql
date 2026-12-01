@@ -1,5 +1,5 @@
 -- Contoso (Thailand) AP database. Synthetic data for the workshop.
--- Loaded into Python's in-memory sqlite3 database. Regenerate with scripts/generate_sample_data.py.
+-- Loaded into Python's in-memory sqlite3 database. Regenerate with src/scripts/generate_sample_data.py.
 
 CREATE TABLE vendors (
   vendor_id          TEXT PRIMARY KEY,
@@ -76,6 +76,15 @@ CREATE TABLE payments (
   method        TEXT NOT NULL
 );
 
+CREATE TABLE bank_statement_entries (
+  statement_entry_id TEXT PRIMARY KEY,
+  transaction_date   TEXT NOT NULL,             -- ISO date
+  payment_reference  TEXT NOT NULL,             -- fictional reference; may not match an invoice
+  debit_amount       REAL NOT NULL,             -- outgoing amount in currency
+  currency           TEXT NOT NULL,
+  description        TEXT NOT NULL
+);
+
 
 -- vendors
 INSERT INTO vendors VALUES ('V001', 'บริษัท สยามเครื่องใช้สำนักงาน จำกัด', '0105551234567', 'GOODS', 0, 'ธนาคารกสิกรไทย', '123-4-56789-0', 30, 'ACTIVE', '+66 2 111 2001', '45 ถนนพระราม 4 เขตปทุมวัน กรุงเทพมหานคร 10330');
@@ -84,6 +93,7 @@ INSERT INTO vendors VALUES ('V003', 'บริษัท ไทยเทคโซ
 INSERT INTO vendors VALUES ('V004', 'บริษัท เชียงใหม่ผลิตภัณฑ์กระดาษ จำกัด', '0505553334445', 'GOODS', 0, 'ธนาคารกรุงไทย', '456-7-89012-3', 30, 'ACTIVE', '+66 53 444 5004', '77 ถนนห้วยแก้ว อำเภอเมืองเชียงใหม่ จังหวัดเชียงใหม่ 50200');
 INSERT INTO vendors VALUES ('V005', 'บริษัท อันดามันมาร์เก็ตติ้งเอเจนซี จำกัด', '0835554445556', 'ADVERTISING', 2, 'ธนาคารกสิกรไทย', '567-8-90123-4', 30, 'BLOCKED', '+66 76 555 6005', '9 ถนนหาดป่าตอง อำเภอกะทู้ จังหวัดภูเก็ต 83150');
 INSERT INTO vendors VALUES ('V006', 'บริษัท พระรามบริหารทรัพย์สิน จำกัด', '0105547778889', 'RENTAL', 5, 'ธนาคารกรุงเทพ', '678-9-01234-5', 15, 'ACTIVE', '+66 2 666 7006', '1 ถนนพระราม 9 เขตห้วยขวาง กรุงเทพมหานคร 10310');
+INSERT INTO vendors VALUES ('V007', 'Example Office Services Co., Ltd.', '0105500000007', 'SERVICES', 3, 'Example Bank', '700-0-00007-0', 30, 'ACTIVE', '+66 2 000 0007', '7 Example Road, Bangkok');
 
 -- purchase orders
 INSERT INTO purchase_orders VALUES ('PO-2026-0010', 'V006', '2026-01-05', 'อาคารสถานที่', 'สมศักดิ์ พ.', 'THB', 'OPEN');
@@ -110,6 +120,8 @@ INSERT INTO po_lines VALUES ('PO-2026-0103', 2, 'LOG-FUEL', 'ค่าธรร�
 INSERT INTO purchase_orders VALUES ('PO-2026-0104', 'V004', '2026-10-15', 'ธุรการ', 'นก ส.', 'THB', 'OPEN');
 INSERT INTO po_lines VALUES ('PO-2026-0104', 1, 'PAP-RCY-A4', 'กระดาษถ่ายเอกสาร A4 รีไซเคิล (ต่อรีม)', 200, 115.0);
 INSERT INTO po_lines VALUES ('PO-2026-0104', 2, 'CUP-8OZ-50', 'แก้วกระดาษ 8 ออนซ์ (แพ็กละ 50 ใบ)', 40, 95.0);
+INSERT INTO purchase_orders VALUES ('PO-2026-0105', 'V007', '2026-11-01', 'Administration', 'Workshop user', 'THB', 'OPEN');
+INSERT INTO po_lines VALUES ('PO-2026-0105', 1, 'SVC-OFFICE', 'Office support service', 2, 1000.0);
 
 -- goods receipts
 INSERT INTO goods_receipts VALUES ('GRN-2026-0150', 'PO-2026-0010', '2026-08-01', 'สมศักดิ์ พ.');
@@ -142,6 +154,8 @@ INSERT INTO grn_lines VALUES ('GRN-2026-0207', 'PO-2026-0104', 1, 200);
 INSERT INTO grn_lines VALUES ('GRN-2026-0207', 'PO-2026-0104', 2, 40);
 INSERT INTO goods_receipts VALUES ('GRN-2026-0212', 'PO-2026-0010', '2026-11-01', 'สมศักดิ์ พ.');
 INSERT INTO grn_lines VALUES ('GRN-2026-0212', 'PO-2026-0010', 1, 1);
+INSERT INTO goods_receipts VALUES ('GRN-2026-0213', 'PO-2026-0105', '2026-11-08', 'Workshop user');
+INSERT INTO grn_lines VALUES ('GRN-2026-0213', 'PO-2026-0105', 1, 2);
 
 -- invoice history
 INSERT INTO invoices VALUES (1, 'INV-RPM-2026-08', 'V006', 'PO-2026-0010', '2026-08-01', '2026-08-16', 80000.0, 5600.0, 85600.0, 'THB', 'PAID', 'กัญญา ว. (ผู้จัดการบัญชีเจ้าหนี้)', 'ค่าเช่าประจำเดือนสิงหาคม');
@@ -160,3 +174,10 @@ INSERT INTO payments VALUES (2, 2, '2026-09-15', 85600.0, 4000.0, 81600.0, 'BANK
 INSERT INTO payments VALUES (3, 3, '2026-10-06', 41730.0, 0.0, 41730.0, 'BANK_TRANSFER');
 INSERT INTO payments VALUES (4, 4, '2026-10-20', 43656.0, 408.0, 43248.0, 'BANK_TRANSFER');
 INSERT INTO payments VALUES (5, 5, '2026-10-15', 85600.0, 4000.0, 81600.0, 'BANK_TRANSFER');
+
+-- fictional bank statement entries
+INSERT INTO bank_statement_entries VALUES ('BST-001', '2026-08-15', 'INV-RPM-2026-08', 81600.0, 'THB', 'โอนเงินผู้ขาย');
+INSERT INTO bank_statement_entries VALUES ('BST-002', '2026-09-15', 'INV-RPM-2026-09', 81600.0, 'THB', 'โอนเงินผู้ขาย');
+INSERT INTO bank_statement_entries VALUES ('BST-003', '2026-10-06', 'INV-SOS-2026-0388', 41730.0, 'THB', 'โอนเงินผู้ขาย');
+INSERT INTO bank_statement_entries VALUES ('BST-004', '2026-10-20', 'INV-BEL-7702', 42800.0, 'THB', 'โอนเงินผู้ขาย');
+INSERT INTO bank_statement_entries VALUES ('BST-005', '2026-10-23', 'UNKNOWN-2026-001', 5000.0, 'THB', 'รายการรอตรวจสอบ');

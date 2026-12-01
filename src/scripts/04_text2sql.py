@@ -51,9 +51,12 @@ def generate_sql(client, cfg: dict[str, str], schema: str, question: str, previo
             f"Today's date is {cfg['as_of_date']}; use that literal instead of date('now'). "
             "Dates are ISO text (YYYY-MM-DD). Money is THB. Use explicit columns and readable aliases. "
             "An invoice is unpaid if it has no row in payments. Limit results to 50 rows. "
+            "For fictional bank statements, payment_reference can be compared with invoices.invoice_number; "
+            "compare debit_amount with payments.net_paid and keep unmatched entries visible. "
+            "A reference is not proof of a match; flag differences for a human to review. "
             "Return only a read-only SELECT or WITH query.\nDatabase schema:\n" + schema
-            + "\nVendor names and descriptive values are Thai. When filtering by a vendor's name, "
-            "use a distinctive Thai substring with LIKE, not an English translation."
+            + "\nVendor names and descriptive values may be Thai or English. When filtering by a vendor's name, "
+            "use a distinctive substring from the stored name with LIKE, not a translation."
         ),
         input_data=prompt,
     )

@@ -176,5 +176,31 @@
       }
     ],
     "_scenario": "ยอดเงินตรงกัน แต่บัญชีธนาคารต่างจากทะเบียนผู้ขาย -> ON HOLD (ต้องยืนยันการเปลี่ยนบัญชี)"
+  },
+  "INV-ENG-2026-001.pdf": {
+    "invoice_number": "INV-ENG-2026-001",
+    "invoice_date": "2026-11-09",
+    "due_date": "2026-12-09",
+    "po_number": "PO-2026-0105",
+    "vendor_name": "Example Office Services Co., Ltd.",
+    "vendor_tax_id": "0105500000007",
+    "buyer_tax_id": "0105560000001",
+    "bank_name": "Example Bank",
+    "bank_account": "700-0-00007-0",
+    "currency": "THB",
+    "subtotal": 2000.0,
+    "vat": 140.0,
+    "total": 2140.0,
+    "lines": [
+      {
+        "line_no": 1,
+        "item_code": "SVC-OFFICE",
+        "description": "Office support service",
+        "quantity": 2,
+        "unit_price": 1000.0,
+        "amount": 2000.0
+      }
+    ],
+    "_scenario": "English-language fictional invoice matching PO and receipt -> APPROVED"
   }
 }

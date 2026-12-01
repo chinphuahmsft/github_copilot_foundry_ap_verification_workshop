@@ -13,6 +13,7 @@ from unittest.mock import patch
 from pypdf import PdfReader
 
 from src.scripts.common import DATA, GROUND_TRUTH
+from src.scripts import ap_tools
 from src.scripts.text2sql import assert_read_only
 from src.scripts.verify import verify_invoice
 from src.scripts import workshop_api
@@ -36,6 +37,7 @@ class PythonWorkshopTests(unittest.TestCase):
             "INV-TTS-2026-118.pdf": "ON HOLD",
             "INV-BEL-7781.pdf": "ON HOLD",
             "INV-CMP-2026-0057.pdf": "ON HOLD",
+            "INV-ENG-2026-001.pdf": "APPROVED",
         }
         for name, outcome in expected.items():
             with self.subTest(invoice=name):
@@ -56,6 +58,35 @@ class PythonWorkshopTests(unittest.TestCase):
             with self.subTest(sql=sql), self.assertRaises(ValueError):
                 assert_read_only(sql)
 
+    def test_statement_data_is_available_to_read_only_agents(self):
+        sql = (
+            "SELECT i.invoice_number, p.net_paid, b.debit_amount FROM payments p "
+            "JOIN invoices i ON i.invoice_id = p.invoice_id "
+            "LEFT JOIN bank_statement_entries b ON b.payment_reference = i.invoice_number "
+            "ORDER BY p.payment_id"
+        )
+        rows = json.loads(ap_tools.query_ap_database(sql))
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(rows[0]["net_paid"], rows[0]["debit_amount"])
+        self.assertEqual((rows[3]["invoice_number"], rows[3]["net_paid"], rows[3]["debit_amount"]),
+                         ("INV-BEL-7702", 43248.0, 42800.0))
+        self.assertIsNone(rows[4]["debit_amount"])
+        unmatched = json.loads(ap_tools.query_ap_database(
+            "SELECT b.payment_reference FROM bank_statement_entries b "
+            "WHERE NOT EXISTS (SELECT 1 FROM payments p JOIN invoices i ON i.invoice_id=p.invoice_id "
+            "WHERE i.invoice_number=b.payment_reference)"
+        ))
+        self.assertEqual(unmatched, [{"payment_reference": "UNKNOWN-2026-001"}])
+        self.assertIn("error", json.loads(ap_tools.query_ap_database("DELETE FROM bank_statement_entries")))
+
+        text2sql = importlib.import_module("src.scripts.04_text2sql")
+        client = SimpleNamespace(responses=SimpleNamespace(
+            create=unittest.mock.Mock(return_value=SimpleNamespace(output_text="ผลตัวอย่าง"))
+        ))
+        with patch.object(text2sql, "generate_sql", return_value={"sql": sql, "reasoning": "test"}):
+            result = text2sql.text2sql(client, "เปรียบเทียบรายการจ่าย", {"chat_deployment": "test"})
+        self.assertEqual(result["rows"], rows)
+
     def test_thai_invoices_remain_consistent_with_database_and_ocr(self):
         ocr = workshop_api._load("02_content_understanding.py", "ap_cu_test")
         for filename, invoice in self.invoices.items():
@@ -70,7 +101,7 @@ class PythonWorkshopTests(unittest.TestCase):
                 self.assertEqual(len(reader.pages), 1)
                 text = reader.pages[0].extract_text()
                 self.assertIn(invoice["vendor_name"], text)
-                self.assertIn("ใบกำกับภาษี", text)
+                self.assertIn("TAX INVOICE" if filename == "INV-ENG-2026-001.pdf" else "ใบกำกับภาษี", text)
                 self.assertIn(invoice["invoice_number"], text)
                 self.assertEqual(
                     ocr._extract_bank_details(text), (invoice["bank_name"], invoice["bank_account"])

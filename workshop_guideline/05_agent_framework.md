@@ -17,6 +17,8 @@ The diagram is static; the event list shows the current run. Sessions are in mem
 
 In the same panel, choose the multi-agent handoff workflow and ask: `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` Observe the event list and specialist handoff. Routing is model-selected and may vary.
 
+Also ask: `เปรียบเทียบยอดจ่ายสุทธิกับรายการเดินบัญชีของ INV-BEL-7702` and observe the handoff to DataAgent. Compare its answer with the SQL and rows shown in Lab 2: the fictional payment is THB 43,248 and the statement debit is THB 42,800. A person must review the difference. The event list does not show the agent's SQL.
+
 ## 5.3 Compare the workflows (8 minutes)
 
 | Workflow | What controls the next step? |

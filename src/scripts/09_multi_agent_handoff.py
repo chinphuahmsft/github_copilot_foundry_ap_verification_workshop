@@ -31,7 +31,7 @@ def build_handoff(client=None):
         description="จำแนกคำถามและส่งต่อให้ผู้เชี่ยวชาญที่เกี่ยวข้อง",
         instructions=(
             common + " ส่งคำถามนโยบายให้ PolicyAgent คำถามผลตรวจใบแจ้งหนี้ให้ VerifierAgent "
-            "และคำถามประวัติการจ่ายให้ DataAgent คำขออนุมัติหรือจ่ายเงินจริงให้ปฏิเสธ"
+            "และคำถามประวัติการจ่ายหรือรายการเดินบัญชีให้ DataAgent คำขออนุมัติหรือจ่ายเงินจริงให้ปฏิเสธ"
         ),
     )
     policy = client.as_agent(
@@ -51,8 +51,15 @@ def build_handoff(client=None):
     data = client.as_agent(
         name="DataAgent",
         require_per_service_call_history_persistence=True,
-        description="ตอบคำถามประวัติการจ่ายจากฐานข้อมูลตัวอย่างแบบอ่านอย่างเดียว",
-        instructions=common + " อ่าน schema และใช้ query_ap_database เฉพาะ SELECT จากนั้นอธิบายผล",
+        description="ตอบคำถามประวัติการจ่ายและรายการเดินบัญชีจากฐานข้อมูลตัวอย่างแบบอ่านอย่างเดียว",
+        instructions=(
+            common + " อ่าน schema และใช้ query_ap_database เฉพาะ SELECT จากนั้นอธิบายผลจากข้อมูลที่ได้เท่านั้น "
+            "สำหรับคำถามเปรียบเทียบการจ่ายกับรายการเดินบัญชี ให้เชื่อม invoices.invoice_id กับ payments.invoice_id "
+            "และ invoices.invoice_number กับ bank_statement_entries.payment_reference "
+            "แล้วเปรียบเทียบ payments.net_paid กับ bank_statement_entries.debit_amount "
+            "ตรวจสอบผลของทั้งสองตารางก่อนสรุปว่าไม่มีข้อมูล และระบุให้คนตรวจสอบเมื่อยอดต่างกัน "
+            "เลขอ้างอิงตรงกันเพียงอย่างเดียวไม่ยืนยันการกระทบยอด"
+        ),
         tools=[get_database_schema, query_ap_database],
     )
     return (

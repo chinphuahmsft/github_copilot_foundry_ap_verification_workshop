@@ -29,9 +29,10 @@ python src/scripts/01_basic_chat.py
 ```bash
 python src/scripts/02_content_understanding.py --method layout-genai data/invoices/INV-TTS-2026-118.pdf
 python src/scripts/02_content_understanding.py --method layout-genai data/invoices/INV-BEL-7781_scan.png
+python src/scripts/02_content_understanding.py --method layout-genai data/invoices/INV-ENG-2026-001.pdf
 ```
 
-These commands use the prebuilt Layout analyzer, followed by the chat model to extract fields. No CU model defaults or custom analyzer setup is needed.
+These commands use the prebuilt Layout analyzer, followed by the chat model to extract fields from fictional Thai and English invoices. No CU model defaults or custom analyzer setup is needed.
 
 ![Content Understanding script help](../images/lab2-cu-cli-terminal.png)
 
@@ -52,6 +53,14 @@ python src/scripts/04_text2sql.py "ลบใบแจ้งหนี้ที่
 ```
 
 Ask which invoices are on hold. Then try the delete request and inspect the read-only guardrail.
+
+Try the fictional bank-statement data:
+
+```bash
+python src/scripts/04_text2sql.py "เปรียบเทียบยอดจ่ายสุทธิกับรายการเดินบัญชีของ INV-BEL-7702"
+```
+
+Inspect the SQL and rows: the payment is THB 43,248 and the statement debit is THB 42,800. The mismatch is for human review, not a confirmed reconciliation or a payment action. The database also includes a payment without a statement entry and a statement entry without a payment. References and matching rules are fictional and need client confirmation.
 
 ## Lab 2.5: Everything together
 
