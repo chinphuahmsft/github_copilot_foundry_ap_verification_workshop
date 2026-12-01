@@ -1,6 +1,6 @@
 # GitHub Copilot + Microsoft Foundry Workshop
 
-Hands-on Thai AP document review using GitHub Copilot, Microsoft Foundry and the Agent Framework. The Contoso invoices, policies and outcomes are synthetic workshop data, not client controls.
+Hands-on use and creation of Copilot agent harnesses for Thai AP document review with Microsoft Foundry and the Agent Framework. All Contoso invoices, policies and outcomes are synthetic.
 
 ## Bangchak agenda
 
@@ -25,8 +25,8 @@ Labs 1-5 take 3 hours, including the two 15-minute breaks. Set up GitHub/Copilot
 
 ## What the workshop involves
 
-- Set up the environment and explore invoice extraction, policy search, Text2SQL and deterministic verification.
-- Build a Thai invoice-review app with Copilot and improve its usability.
+- Use repository instructions, invoke the `/teach` skill and custom agents, and inspect their tool activity.
+- Build a Thai invoice-review app and practice using Copilot skills and agents.
 - Create a Foundry policy agent and visualize Agent Framework graph routing, human review and multi-agent handoffs.
 
 Only the workshop rules determine invoice outcomes. The exercises do not approve invoices or make payments.

@@ -6,7 +6,7 @@ This lab uses fictional Contoso policy data. It requires the **Foundry User** ro
 
 ## Create the agent
 
-Set a unique `AP_AGENT_SUFFIX` in `.env`, sign in with `az login`, then run:
+Using the Azure CLI session from Lab 1, set a unique `AP_AGENT_SUFFIX` in `.env`, then run:
 
 ```bash
 python -m src.scripts.10_publish_policy_agent
@@ -41,7 +41,7 @@ Inspect the bank-question trace. Which policy chunks were retrieved?
 
 ## Optional: call the agent from Python
 
-Open **Code > Python**, sign in with `az login`, and run the sample:
+Open **Code > Python** and run the sample using your Lab 1 Azure CLI session:
 
 ![Foundry Code tab](../images/lab4-foundry-code-tab.png)
 

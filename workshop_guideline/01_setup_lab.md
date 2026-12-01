@@ -14,6 +14,12 @@ In Codespaces, confirm GitHub Copilot is signed in. For a local machine, install
 
 Sign in at [ai.azure.com](https://ai.azure.com) and open the instructor-provided project. Confirm the chat deployment is ready under **Build > Models**. Ask the instructor if you cannot access it.
 
+For the Foundry SDK labs, sign in with the Azure CLI using the same account:
+
+```bash
+az login
+```
+
 Copy `.env.template` to `.env` and fill in the endpoint, key and deployment values provided by the instructor:
 
 ```bash
