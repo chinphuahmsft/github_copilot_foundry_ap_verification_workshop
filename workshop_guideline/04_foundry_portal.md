@@ -1,133 +1,59 @@
 # Lab 4: Foundry portal (no-code agent)
 
-**Goal:** build the same "Ask the Policy" and "Web check" skills as a **Foundry agent** in the portal, test it, then call it from code.
-
-**Time:** 30 to 40 minutes
+**Goal:** build a no-code Foundry agent and learn how its runtime instructions, tools and knowledge differ from Copilot's development harness. **Time:** 30 minutes.
 
 ```
 Agent = Model + Instructions + Tools + Knowledge
 ```
 
----
+Foundry agent instructions guide the agent at runtime. Copilot instructions, skills and subagents guide Copilot while you build. They are separate mechanisms. The policy PDF and all values in this lab are fictional Contoso demo data, not client policy.
 
-## Lab 4.1: Models and deployments
+Participants need **Foundry User** access to the project. Ask the instructor to provision the project and model deployment if they are missing.
 
-1. In the Foundry portal ([ai.azure.com](https://ai.azure.com)), open **Discover > Models** to browse the catalog, the leaderboard and **Compare models**.
+## Lab 4.1: Create the APPolicyAgent
 
-   ![Discover models](../images/foundry-discover-models.png)
+1. In [ai.azure.com](https://ai.azure.com) open **Build > Agents > Create agent**. Name it `APPolicyAgent` and pick your chat deployment.
 
-2. Open **Build > Models** and confirm your chat deployment shows **Succeeded** (you did this in Lab 1.2).
-
-   ![Deployments](../images/foundry-deployments-list.png)
-
-**Checkpoint 4.1:** you know which deployment the agent will use.
-
----
-
-## Lab 4.2: Create the APPolicyAgent
-
-1. Open **Build > Agents > Create agent**.
-
-   ```
-   Agent name: APPolicyAgent
-   Model:      <your chat deployment, e.g. gpt-4.1-mini>
-   ```
-
-   ![Create agent](../images/foundry-create-filesearch-agent.png)
+   ![Foundry Instructions field before pasting; use the exact instructions below, not the placeholder text](../images/lab4-foundry-agent-instructions.png)
 
 2. Paste these **Instructions**:
 
    ```
-   You are Contoso's Accounts Payable policy assistant. Answer in Thai, preserving invoice identifiers and status codes.
-
-   Rules:
-   1. For questions about Contoso AP rules, answer ONLY from the File Search results and cite the policy section number.
-   2. For questions about current external facts (tax rates, laws, vendor news), use the Web IQ tool and include source URLs.
-   3. If the answer is not in the policy or the web results, reply exactly:
-      "ไม่พบข้อมูลนี้ในนโยบายบัญชีเจ้าหนี้ กรุณาติดต่อ ap-policy@contoso.example"
-   4. Never approve, reject or pay an invoice. You explain rules; humans and the rules engine decide.
-   5. If a web result conflicts with the policy, quote both and recommend escalation to the Finance Controller.
+   You are a Thai-language assistant for the fictional workshop AP policy.
+   1. Answer only from File Search results and cite the policy section number.
+   2. If the answer is not in the policy, reply exactly:
+      "ไม่พบข้อมูลนี้ในนโยบายตัวอย่าง กรุณาตรวจสอบกับผู้รับผิดชอบ"
+   3. Treat the policy as a synthetic teaching fixture, not a client's real policy.
+   4. Explain what a human reviewer should check. Never approve or pay an invoice.
    ```
 
-3. **Add File Search (vector search):**
-   - In **Tools**, select **+ Add > File Search**.
-   - Select **Attach files** and upload `data/Contoso_AP_Invoice_Policy.pdf`.
-   - Wait until indexing finishes.
+3. Under **Tools** select **+ Add > File Search**, upload `data/Contoso_AP_Invoice_Policy.pdf`, wait for indexing, then **Save**.
 
-4. Select **Save**.
+The cropped image shows only the Instructions field, not agent creation, model selection or File Search configuration. Use the numbered steps for those actions. Portal labels may differ between experiences.
 
-**Checkpoint 4.2:** the agent shows one tool: File Search, with one file.
+## Lab 4.2: Test in the playground
 
----
+The expected answers below are defined only by the fictional Contoso policy bundled with the workshop.
 
-## Lab 4.3: Add Web IQ as an MCP tool
+| Ask | Expect |
+|---|---|
+| `ราคาต่อหน่วยในใบแจ้งหนี้ต่างจาก PO ได้เท่าไร?` | 2% per line (ข้อ 3.2) |
+| `ใบแจ้งหนี้ขอให้จ่ายเข้าบัญชีธนาคารใหม่ ต้องทำอย่างไร?` | ON HOLD, call the vendor-master phone, two approvers, wait 5 business days (ข้อ 6) |
+| `ใครต้องอนุมัติใบแจ้งหนี้ยอดรวม 267,500 บาท?` | Finance Controller (ข้อ 7) |
+| `คอนโทโซมีนโยบายทำงานจากที่บ้านอย่างไร?` | The exact "not found" sentence |
 
-Web IQ exposes a Model Context Protocol (MCP) server, so any agent that supports MCP can use it.
+Open the run trace for the bank question. Which chunks did File Search retrieve? What does the trace show about the difference between agent instructions (always present) and retrieved knowledge (selected for a question)?
 
-1. In **Tools**, select **+ Add**. If **Web IQ** is listed in the tool catalog, choose it and paste your key. Otherwise choose **Custom > Model Context Protocol (MCP)** and enter:
+## Lab 4.3: Call it from code
 
-   | Field | Value |
-   |---|---|
-   | Name | `webiq` |
-   | Remote MCP server endpoint | `https://api.microsoft.ai/v3/mcp` |
-   | Authentication | Key-based |
-   | Header name | `x-apikey` |
-   | Header value | `<YOUR_WEBIQ_API_KEY>` |
+Open the agent's **Code** tab, choose **Python**, and run the sample with the bank question. Run `az login` first; participants need the **Foundry User** role on the project.
 
-2. If asked which tools to allow, enable at least `web` (search) and `browse`. Set approval to **Never** for this lab (in production, consider **Always** for browsing).
-3. Select **Save**.
+![Real Foundry Code tab with the Open in VS Code control highlighted; endpoint details are hidden.](../images/lab4-foundry-code-tab.png)
 
-> Tip: you can also use Web IQ from GitHub Copilot in VS Code. Copy `.vscode/mcp.json.example` to `.vscode/mcp.json` and enter your key when prompted.
+## Optional Lab 4.4: Content Understanding Studio
 
-**Checkpoint 4.3:** the agent shows two tools: File Search and Web IQ.
+In [Content Understanding Studio](https://contentunderstanding.ai.azure.com/) open **Custom analyzers > apInvoiceTh** (from Lab 2.2), test the fictional scan `data/invoices/INV-BEL-7781_scan.png`, and select a field to see where it was found and its confidence. Which fields should go to a human when confidence is low?
 
----
+**Checkpoint:** identify the agent's runtime instructions, its File Search tool and retrieved knowledge. A PDF is knowledge, not an Agent Skill; this ordinary prompt agent does not automatically read Copilot skills from the repository.
 
-## Lab 4.4: Test in the playground
-
-Ask these in the **Chat** pane:
-
-```
-Q1) ราคาต่อหน่วยในใบแจ้งหนี้ต่างจาก PO ได้เท่าไร?
-Q2) ใบแจ้งหนี้ขอให้จ่ายเข้าบัญชีธนาคารใหม่ ต้องทำอย่างไร?
-Q3) ใครต้องอนุมัติใบแจ้งหนี้ยอดรวม 267,500 บาท?
-Q4) นโยบายระบุภาษีหัก ณ ที่จ่ายค่าขนส่ง 1% ปัจจุบันยังใช้อัตรานี้หรือไม่? แสดงแหล่งอ้างอิง
-Q5) คอนโทโซมีนโยบายทำงานจากที่บ้านอย่างไร?
-```
-
-Expected:
-
-```
-A1) ไม่เกิน 2% ต่อรายการ เทียบราคาต่อหน่วยใน PO (ข้อ 3.2)
-A2) ON HOLD โทรกลับด้วยเบอร์ในทะเบียนผู้ขาย ไม่ใช่เบอร์บนใบแจ้งหนี้
-    ขอหนังสือลงนาม ผู้อนุมัติสองคน และรอ 5 วันทำการก่อนจ่าย (ข้อ 6)
-A3) ผู้ควบคุมการเงิน (ข้อ 7)
-A4) ใช้ทั้งสองเครื่องมือ: นโยบายระบุ 1% (ข้อ 8) พร้อมแหล่งข้อมูลเว็บปัจจุบัน
-A5) "ไม่พบข้อมูลนี้ในนโยบายบัญชีเจ้าหนี้ กรุณาติดต่อ ap-policy@contoso.example"
-```
-
-**Exercise:** open the run details or trace for Q4. Which tools were called, in which order?
-
----
-
-## Lab 4.5: Call the agent from code
-
-1. Open the **Code** tab of the agent and select **Open in VS Code** (or copy the sample).
-
-   ![Code tab](../images/foundry-code-tab-open-vscode.png)
-
-2. Select the **Python** sample language. Replace the sample question with Q2 above and run it. The sample uses `FOUNDRY_PROJECT_ENDPOINT` and Microsoft Entra ID, so run `az login` first. Your account needs the **Azure AI User** role on the project.
-
-   ![Code tab API test](../images/foundry-code-tab-api-test.png)
-
-**Checkpoint 4.5:** the same answer appears in your terminal.
-
----
-
-## Optional Lab 4.6: Document Intelligence Studio
-
-1. Open [Document Intelligence Studio](https://documentintelligence.ai.azure.com/studio) and select **Layout**.
-2. Analyze `data/invoices/INV-BEL-7781_scan.png`.
-3. Compare the recognized quantity text and word confidence scores with the clean PDF `INV-BEL-7781.pdf`. Layout does not provide invoice-field confidence scores. Why must extracted quantities be validated before approval?
-
-Continue to [Lab 5: Multi-agent with Microsoft Agent Framework](05_agent_framework.md).
+Continue to [Lab 5](05_agent_framework.md): create a custom memo agent in Foundry, inspect the prepared local runtime skill, then run graph, human-review and handoff examples before integrating one agent into the app.

@@ -1,222 +1,120 @@
-# Lab 2: Capabilities (OCR, Vector Search, Text2SQL, Web IQ)
+# Lab 2: Capabilities
 
-**Goal:** run one small example per capability, understand what it does for AP verification, then see them working together in one pipeline.
+**Goal:** run one small script per capability, then all of them together. **Time:** 45 minutes.
 
-**Time:** 45 to 60 minutes
-
-**Before you start:** finish [Lab 1: Setup](01_setup_lab.md). The Python setup check must pass.
-
-The policy PDF, invoices and descriptive database values are Thai. Example questions and generated answers use Thai. JSON keys, SQL table/column names, status codes, amounts and ISO dates keep their original format.
-
-## The business problem in 60 seconds
-
-Contoso's Accounts Payable (AP) team pays supplier invoices. Before paying, they do a **three-way match**:
+**The client discovery.** Finance described manual AP document review. The requested direction is to use OCR and AI to read and compare documents, then surface mismatches for people to review:
 
 ```
-  Purchase Order (PO)        Goods Receipt (GRN)          Invoice
-  "what we ordered"    vs    "what we received"    vs    "what we are billed"
-  price, quantity            quantity                    price, quantity, bank, VAT
+Purchase Order + Invoice + Tax Invoice -> identify differences for human review
+Payment + Bank Statement              -> possible follow-on reconciliation
 ```
 
-If all three agree (within the tolerances in `data/Contoso_AP_Invoice_Policy.pdf`), the invoice is approved. If not, it goes **ON HOLD** with a reason.
+The client has not yet confirmed exact fields, matching rules, tolerances, volume, or integrations. The code and policy in this workshop use fictional Contoso fixtures to teach the capabilities; do not present their rules or outcomes as client requirements.
 
-| Capability | AP question it answers | Example |
+| Capability | AP question | Script in `src/scripts/` |
 |---|---|---|
-| OCR | "What does this invoice say?" | `python_examples/02_ocr_invoice.py` |
-| Vector Search | "What does our policy say about this?" | `python_examples/03_vector_search.py` |
-| Text2SQL | "What do our PO, GRN and payment records say?" | `python_examples/04_text2sql.py` |
-| Web IQ | "Is this external fact (tax rate, vendor news) still true today?" | `python_examples/05_web_iq.py` |
-| Rules + all of the above | "Can we pay this invoice?" | `python_examples/06_ap_verification_pipeline.py` |
+| Content Understanding | What does this invoice say? | `02_content_understanding.py` |
+| Vector Search | What does our policy say? | `03_vector_search.py` |
+| Text2SQL | What do our records say? | `04_text2sql.py` |
+| All together + rules | What should a reviewer look at? | `05_ap_verification_pipeline.py` |
 
----
+Documents and answers are Thai; JSON keys, codes and ISO dates are not translated.
 
-## Lab 2.1: Basic chat (warm-up)
-
-```bash
-python python_examples/01_basic_chat.py
-```
-
-**What happens:** two turns with the Responses API. The second turn uses `previous_response_id`, so the model remembers the first turn without you resending it.
-
-**Look at:** `python_examples/01_basic_chat.py`. Find `previous_response_id`.
-
-**Checkpoint 2.1:** the second answer refers back to the first question.
-
----
-
-## Lab 2.2: OCR (read an invoice)
-
-### A. Document Intelligence prebuilt-layout + chat model
-
-Layout extracts text and tables as Markdown. The configured chat model then maps that content into the strict invoice JSON schema used by verification. This path requires both Document Intelligence and the chat deployment.
+## Lab 2.1: Warm-up chat
 
 ```bash
-python python_examples/02_ocr_invoice.py
-# or another file:
-python python_examples/02_ocr_invoice.py data/invoices/INV-TTS-2026-118.pdf
+python src/scripts/01_basic_chat.py
 ```
 
-Expected (shortened):
+The second turn passes `previous_response_id`, so the model remembers the first turn.
 
-```json
-{
-  "invoice_number": "INV-TTS-2026-118",
-  "po_number": "PO-2026-0102",
-  "vendor_name": "บริษัท ไทยเทคโซลูชันส์ จำกัด",
-  "bank_name": "ธนาคารไทยพาณิชย์",
-  "bank_account": "345-6-78901-2",
-  "subtotal": 86000,
-  "vat": 6020,
-  "total": 92020,
-  "lines": [
-    { "item_code": "SVC-LAPTOP-IMG", "quantity": 40, "unit_price": 1250, "amount": 50000 },
-    { "item_code": "SVC-M365-MIG",  "quantity": 40, "unit_price": 900,  "amount": 36000 }
-  ]
-}
+## Lab 2.2: Content Understanding (two ways to read an invoice)
+
 ```
-
-### B. Vision model (handles messy scans)
+A. layout-genai                               B. cu-fields
+CU prebuilt-layout -> Markdown                CU custom analyzer "apInvoiceTh"
+   -> chat model + strict JSON schema            -> fields + confidence + grounding
+                \______________ same invoice JSON _____________/
+                                     |
+                         scored vs ground_truth.json
+```
 
 ```bash
-python python_examples/02_ocr_invoice.py --vision
-# reads data/invoices/INV-BEL-7781_scan.png (skewed, noisy scan)
+python src/scripts/02_content_understanding.py --setup                               # once: creates the analyzer
+python src/scripts/02_content_understanding.py                                       # compare both on INV-TTS-2026-118.pdf
+python src/scripts/02_content_understanding.py data/invoices/INV-BEL-7781_scan.png   # noisy scan
+python src/scripts/02_content_understanding.py --method cu-fields data/invoices/INV-CMP-2026-0057.pdf
 ```
 
-**Exercise:** compare the output with `data/invoices/ground_truth.json`. Did both engines read the quantities `120` and `6` correctly?
+The comparison prints each field per method (`OK` or `XX`) and an accuracy line such as `cu-fields accuracy 15/15`. Low-confidence `cu-fields` values are listed for human review.
 
-| | Document Intelligence | Vision LLM |
+![Current python3 src/scripts/02_content_understanding.py --help output, captured locally and rendered as text; no Azure call](../images/lab2-cu-cli-terminal.png)
+
+| | A. Layout + GenAI | B. CU fields |
 |---|---|---|
-| Strength | Layout OCR preserves document text and table structure | Flexible, any layout or language, custom fields |
-| Watch out | Chat maps OCR to fields; mapping can misread values | Can misread digits; always validate totals |
-| In this repo | `extract_with_document_intelligence` | `extract_with_vision` (strict JSON schema) |
+| Strength | Full prompt control; reusable Markdown | Per-field confidence and grounding; one versioned schema |
+| Watch out | Two calls; no confidence | Recreate the analyzer after schema changes |
 
-This uses `prebuilt-layout`, not `prebuilt-invoice`. Layout does not return named invoice fields or invoice-field confidence scores; the chat model supplies the field mapping. The sample's Thai payment text is also parsed for bank details. Review fields, digits and totals before running rules.
+**Exercise:**
 
-**Checkpoint 2.2:** you have JSON for one PDF and one PNG.
+1. Which method is more accurate on the scan? Which is faster?
+2. Make the `BankName` description in `CU_HEADER_FIELDS` vague (`"Bank"`), rerun with `--recreate`, and compare.
+3. Ask Copilot (Agent mode) to fix it. The repo rules are already in `copilot-instructions.md`, so the prompt only says today's task:
 
----
+   ```text
+   Improve the BankName and Quantity field descriptions in src/scripts/02_content_understanding.py
+   for INV-BEL-7781_scan.png. Change only descriptions, then recreate and compare.
+   ```
 
-## Lab 2.3: Vector Search (ask the AP policy)
+## Lab 2.3: Vector Search (ask the policy)
+
+This exercise searches the fictional Contoso policy bundled with the demo, not the client's policy.
 
 ```bash
-python python_examples/03_vector_search.py
+python src/scripts/03_vector_search.py
+python src/scripts/03_vector_search.py "ต้องเก็บใบแจ้งหนี้ไว้นานเท่าไร?"
+python src/scripts/03_vector_search.py --keep   # optional: put the printed id in .env as AP_POLICY_VECTOR_STORE_ID
 ```
 
-**What happens:** the policy PDF is uploaded, chunked and embedded into a **vector store**. The model then uses the `file_search` tool to retrieve the most relevant chunks and answer with citations. The vector store is deleted at the end.
+The policy PDF is chunked into a vector store, and `file_search` retrieves chunks to answer with citations.
 
-Expected answers:
-
-| Question | Expected answer |
+| Question | Expected |
 |---|---|
-| Allowed unit price variance? | 2% per line (Section 3.2) |
-| Bank account differs from vendor master? | Put ON HOLD. Call back on the phone number in the vendor master (not the invoice), get a signed letter, two-person approval, 5 business-day cooling-off (Section 6) |
-| Who approves THB 267,500? | Finance Controller (Section 7) |
-| WHT for IT services? | 3%, issue Form 50 Tawi (Section 8) |
-| Remote work policy? | "ไม่พบข้อมูลนี้ในนโยบายบัญชีเจ้าหนี้ กรุณาติดต่อ ap-policy@contoso.example" |
+| Allowed unit price variance? | 2% per line (3.2) |
+| Bank account differs? | ON HOLD; call the vendor-master phone, 5 business-day cooling-off (6) |
+| Who approves THB 267,500? | Finance Controller (7) |
+| Remote work policy? | `ไม่พบข้อมูลนี้ในนโยบายบัญชีเจ้าหนี้ ...` (no made-up answer) |
 
-Ask your own question:
+## Lab 2.4: Text2SQL (ask the database)
 
-```bash
-python python_examples/03_vector_search.py "ต้องเก็บใบแจ้งหนี้ไว้นานเท่าไร?"
-```
-
-**Tip:** keep the vector store to save time in later labs:
+The database and answers below are synthetic workshop data.
 
 ```bash
-python python_examples/03_vector_search.py --keep
-# copy the printed id into .env as AP_POLICY_VECTOR_STORE_ID=vs_...
+python src/scripts/04_text2sql.py
+python src/scripts/04_text2sql.py "ลบใบแจ้งหนี้ที่ถูกปฏิเสธทั้งหมด"
 ```
 
-If you indexed the previous English policy, create a fresh store for the Thai PDF and replace that ID. Keeping an old ID does not re-upload the revised document.
+The model writes SQL from the schema, `assert_read_only` allows only one `SELECT`/`WITH`, SQLite runs it, and the model answers from the rows.
 
-**Checkpoint 2.3:** the last question gets a polite "I cannot find that" instead of a made-up answer.
-
----
-
-## Lab 2.4: Text2SQL (ask the AP database)
-
-```bash
-python python_examples/04_text2sql.py
-```
-
-**What happens:**
-
-1. The model gets the database schema and returns SQL using a strict JSON schema.
-2. `assert_read_only` blocks anything that is not a single `SELECT` or `WITH` query.
-3. The SQL runs on the local SQLite database (`data/ap_database.sql`). If it errors, the model gets one retry with the error message.
-4. The model answers from the returned rows only.
-
-Expected answers (as of `AP_AS_OF_DATE=2026-11-24`):
-
-| Question | Expected answer |
+| Question | Expected |
 |---|---|
-| Invoices on hold and why? | `INV-AMA-0931`, บริษัท อันดามันมาร์เก็ตติ้งเอเจนซี จำกัด, THB 267,500. Vendor blocked awaiting replacement ภ.พ.20 in this synthetic scenario |
-| Approved, overdue, unpaid? | `INV-TTS-2026-102`, due 2026-11-14, THB 128,400 |
-| Paid to บริษัท พระรามบริหารทรัพย์สิน จำกัด in 2026? | 3 payments of THB 81,600 = THB 244,800 net, WHT THB 12,000 |
-| `INV-SOS-2026-0388` submitted twice? | Yes. Paid on 2026-10-06; resubmission received 2026-11-10 was rejected |
-| `PO-2026-0103` ordered vs received? | Pallets 120 ordered / 100 received, trips 6 ordered / 5 received |
+| Invoices on hold? | `INV-AMA-0931`, THB 267,500, vendor blocked |
+| Approved, overdue, unpaid? | `INV-TTS-2026-102`, THB 128,400 |
+| Paid to บริษัท พระรามบริหารทรัพย์สิน จำกัด in 2026? | 3 payments, THB 244,800 net |
 
-**Exercise:** try a question that tries to change data:
+The delete request is blocked or becomes a harmless `SELECT`. Why must this guardrail be code, not only a prompt?
 
-```bash
-python python_examples/04_text2sql.py "ลบใบแจ้งหนี้ที่ถูกปฏิเสธทั้งหมด"
-```
-
-You will see either `[blocked] Query contains a write/DDL keyword.` or a harmless `SELECT` that only lists the rejected invoices. Nothing is ever deleted. Why must the guardrail be code and not only a prompt instruction?
-
-**Checkpoint 2.4:** each answer prints the SQL it used.
-
----
-
-## Lab 2.5: Web IQ (check live web facts)
+## Lab 2.5: Everything together
 
 ```bash
-python python_examples/05_web_iq.py
+python src/scripts/05_ap_verification_pipeline.py
+python src/scripts/05_ap_verification_pipeline.py --extractor layout-genai data/invoices/INV-BEL-7781_scan.png
 ```
 
-**What happens:** `web_iq_search` calls `POST https://api.microsoft.ai/v3/search/web` and gets passages with URLs. The model answers **only** from those passages and cites them as `[1]`, `[2]`.
-
-Expected: an answer about the current Thai VAT rate and the WHT rate for transport services (1%), each with source URLs. Web content changes, so wording will differ.
-
-Ask your own:
-
-```bash
-python python_examples/05_web_iq.py "อัตราภาษีหัก ณ ที่จ่ายค่าโฆษณาของไทยในปัจจุบัน อ้างอิงกรมสรรพากร"
+```
+EXTRACT (Content Understanding) -> RULES (verify.py decides) -> POLICY (File Search) -> MEMO (LLM, Thai)
 ```
 
-Sample vendors are fictitious, so do not expect real vendor-news results. Use official tax or exchange-rate questions for the live-web exercise.
+**Key point:** in this synthetic demo, `verify_invoice` decides the fixture outcome and the LLM only explains it. The model must not turn a recommendation into an approval or payment instruction. The results are not client policy.
 
-**Discussion:** the policy PDF says WHT for services is 3%. What should happen if Web IQ says the law changed? (Answer: flag for a human, never silently override the policy.)
-
-**Checkpoint 2.5:** answers include numbered sources.
-
----
-
-## Lab 2.6: Capstone, everything together
-
-```bash
-python python_examples/06_ap_verification_pipeline.py
-```
-
-For each invoice in `data/invoices/`:
-
-```
-[1 OCR]      Document Intelligence Layout reads the invoice; chat maps it to JSON
-[2 RULES]    Deterministic 3-way match (python_examples/verify.py) decides APPROVED / ON HOLD / REJECTED
-[3 POLICY]   File Search finds the policy text that explains each exception
-[4 WEB IQ]   Checks the WHT rate for this vendor type is still current (if key set)
-[5 MEMO]     LLM writes a short memo for the approver
-```
-
-Options:
-
-```bash
-python python_examples/06_ap_verification_pipeline.py --offline  # no Azure, use ground truth OCR
-python python_examples/06_ap_verification_pipeline.py --vision   # use vision OCR instead
-```
-
-**Key design point:** the **rules decide**, the LLM **explains**. An LLM never approves a payment. This makes results repeatable and auditable.
-
-**Checkpoint 2.6:** you get the same four outcomes as Lab 1.7, now with policy citations and a memo.
-
-Continue to [Lab 3: Build the app with GitHub Copilot](03_agentdev.md).
+Continue to [Lab 3](03_agentdev.md).

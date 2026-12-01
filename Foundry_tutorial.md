@@ -1,84 +1,56 @@
-# Microsoft Foundry AP Verification Workshop: Python quick reference
+# Quick reference
 
-The full labs are in [`workshop_guideline/`](workshop_guideline/). All backend/AI examples and deterministic rules use Python. Sample documents and descriptive data are Thai. Lab 3 adds a React/Vite frontend using Node.js, with a Python/FastAPI backend.
+Full steps are in [`workshop_guideline/`](workshop_guideline/). Troubleshooting is at the end of [Lab 1](workshop_guideline/01_setup_lab.md).
 
-## 1. Setup
+## Setup
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.template .env
-python python_examples/00_check_setup.py
+uv pip install --python "$(command -v python3)" -r requirements.txt
+cp .env.template .env                                   # fill in Foundry values
+python src/scripts/02_content_understanding.py --setup  # once per resource
+python src/scripts/00_check_setup.py
 ```
 
-Set these values in `.env`:
+Use an existing Python environment. If the instructor provided a prepared environment, skip package installation. Participants need the **Foundry User** role on the project; ask the instructor to provision models or check access. The Contoso documents and rules are synthetic workshop data, not client policy.
 
-| Variable | Value |
-|---|---|
-| `FOUNDRY_ENDPOINT` | AOAI endpoint, `https://<resource>.openai.azure.com/` |
-| `FOUNDRY_API_KEY` | Foundry resource API key |
-| `FOUNDRY_PROJECT_ENDPOINT` | Project endpoint for portal and optional agent code |
-| `FOUNDRY_DEPLOYMENT_CHAT` | Chat deployment name, default `gpt-4.1-mini` |
-| `FOUNDRY_DEPLOYMENT_VISION` | Vision-capable deployment name, default `gpt-4.1` |
-| `WEBIQ_API_KEY` | Key from [webiq.microsoft.ai/profiles](https://webiq.microsoft.ai/profiles) |
-
-## 2. Run the Python examples
+## Scripts (`src/scripts/`)
 
 | Command | Capability |
 |---|---|
-| `python python_examples/01_basic_chat.py` | Multi-turn Responses API chat |
-| `python python_examples/02_ocr_invoice.py` | Document Intelligence Layout OCR + chat mapping to invoice JSON |
-| `python python_examples/02_ocr_invoice.py --vision` | Vision model OCR on the noisy sample |
-| `python python_examples/03_vector_search.py` | Vector Search / File Search over the policy PDF |
-| `python python_examples/04_text2sql.py` | Text2SQL with a read-only SQL guardrail |
-| `python python_examples/05_web_iq.py` | Web IQ search with grounded citations |
-| `python python_examples/06_ap_verification_pipeline.py` | Full OCR, rules, policy, Web IQ and memo pipeline |
-| `python python_examples/06_ap_verification_pipeline.py --offline` | Ground-truth OCR and Python rules, no cloud calls |
-| `python -m unittest discover -s python_examples -p 'test_*.py'` | Offline tests |
+| `python src/scripts/01_basic_chat.py` | Multi-turn chat |
+| `python src/scripts/02_content_understanding.py [file] [--method layout-genai\|cu-fields\|compare]` | Invoice extraction |
+| `python src/scripts/03_vector_search.py ["question"]` | Policy Q&A with File Search |
+| `python src/scripts/04_text2sql.py ["question"]` | Read-only Text2SQL |
+| `python src/scripts/05_ap_verification_pipeline.py [--offline] [--extractor layout-genai]` | Full pipeline |
+| `python src/scripts/06_agent_framework.py [invoice]` | Sequential baseline |
+| `python src/scripts/07_graph_workflow.py [invoice]` | Deterministic graph and AI memo |
+| `python src/scripts/08_human_review.py [invoice]` | Human review pause and resume |
+| `python src/scripts/09_multi_agent_handoff.py ["question"]` | Multi-agent handoff |
+| `python -m unittest discover -s src/scripts -p 'test_*.py'` | Offline tests |
 
-Pass your own input:
-
-```bash
-python python_examples/02_ocr_invoice.py data/invoices/INV-CMP-2026-0057.pdf
-python python_examples/03_vector_search.py "ต้องเก็บใบแจ้งหนี้ไว้นานเท่าไร?"
-python python_examples/04_text2sql.py "ปี 2026 จ่ายเงินให้ผู้ขายรายใดมากที่สุด?"
-python python_examples/05_web_iq.py "อัตราภาษีหัก ณ ที่จ่ายค่าโฆษณาของไทยในปัจจุบัน"
-python python_examples/06_ap_verification_pipeline.py data/invoices/INV-BEL-7781_scan.png --vision
-```
-
-## 3. Authentication notes
-
-- Python examples use the API key in `.env` with the Azure OpenAI v1 endpoint at `<FOUNDRY_ENDPOINT>openai/v1/`.
-- Document Intelligence uses that resource key on `https://<resource>.cognitiveservices.azure.com/`.
-- The Foundry portal Code tab uses Microsoft Entra ID. Run `az login` and ensure your account has the **Azure AI User** role.
-- Web IQ uses its separate key in the `x-apikey` header.
-
-## 4. Troubleshooting
-
-| Symptom | Likely cause |
-|---|---|
-| Missing `FOUNDRY_ENDPOINT` | `.env` is missing or still has placeholders. |
-| `401 Unauthorized` | Wrong API key or a key from a different resource than the endpoint. |
-| `404 DeploymentNotFound` | Deployment name in `.env` does not match Foundry. |
-| Document Intelligence `404` | Set `FOUNDRY_DOCINTEL_ENDPOINT=https://<resource>.cognitiveservices.azure.com/`. |
-| First vector search is slow | Initial PDF ingestion may take 10 to 30 seconds; set `AP_POLICY_VECTOR_STORE_ID` to reuse the store. |
-| Web IQ `401` / `403` | Wrong Web IQ key or inactive profile. |
-| `429 Too Many Requests` | Shared quota; wait a minute and retry. |
-| Want fresh Thai sample data | `pip install -r scripts/requirements.txt && python scripts/generate_sample_data.py` overwrites generated files in `data/`; bundled Sarabun fonts support Thai shaping. |
-| Policy answers still use old English document | Create a fresh vector store for the Thai PDF and update `AP_POLICY_VECTOR_STORE_ID`. |
-
-## 5. App lab
-
-Node.js 22 LTS or later is needed only for the frontend. After Copilot creates the app in Lab 3:
+## App (after Lab 3)
 
 ```bash
-# Terminal 1, repository root, with .venv active
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
-# Terminal 2
-cd frontend
-npm install
-npm run dev -- --host 0.0.0.0
+python -m uvicorn src.backend.main:app --port 8000 --reload   # terminal 1, repo root
+cd src/frontend && npm install && npm run dev                  # terminal 2
 ```
 
-The browser calls relative `/api/*` URLs through Vite's proxy. Credentials and all AI calls stay in Python. In Codespaces, forward only frontend port 5173 as private.
+Python uses the `.env` API key. The Foundry portal Code tab uses Entra ID (`az login`, **Foundry User** role on the project).
+
+## Copilot harness quick reference
+
+- **Instructions** load automatically by workspace or matching file pattern; inspect **Chat: Open Customizations**.
+- **Skills** are repeatable workflows. Type `/` in Copilot Chat and select `/ap-acceptance-test`, or ask Copilot to use that skill.
+- **Bundled teaching skill:** review the [upstream source and license](.github/skills/teach/UPSTREAM.md). Invoke `/teach` explicitly from a separate disposable learning workspace using the Copilot CLI steps in Lab 3; it creates lesson files in the current directory.
+- **Custom agents:** the repo includes read/search-only `code-review` and `security-review` profiles. Ask the main agent to delegate by intent, inspect the selected specialist, then compare with `Use the code-review subagent...`. Selecting an agent in the picker instead changes your active role.
+- **Delegation tools:** Copilot sessions use `task`; Local sessions can expose `runSubagent` / `#runSubagent`. Use the tool your harness provides.
+
+## Lab 5 progression
+
+```
+Foundry portal agent: instructions + File Search
+Prepared Python examples: graph -> human review -> handoff
+Copilot integration exercise: memo agent + local skill -> FastAPI -> React
+```
+
+The graph, human review and handoff are runnable scripts, not prebuilt app endpoints. They use the Foundry model endpoint, not the saved portal agent. The local memo agent explicitly registers its skill; an ordinary portal prompt agent does not automatically load it. Human confirmation accepts a draft or continues the demo, never approves an invoice or payment. Keep the original rules result separate from the AI memo.

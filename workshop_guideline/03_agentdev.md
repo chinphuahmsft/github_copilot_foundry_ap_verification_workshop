@@ -1,246 +1,207 @@
-# Lab 3: Build "Contoso AP Verify" with GitHub Copilot
+# Lab 3: Build the AP review demo and learn the Copilot harness
 
-**Goal:** turn the Thai requirements meeting into a local app with a **React/Vite frontend using Node.js** and a **Python/FastAPI backend**. All OCR, AI calls, SQL execution and verification rules remain in Python.
+**Goal:** build a small AP review demo from the discovery summary and learn how instructions, skills, custom agents and subagents shape Copilot work. **Time:** 75 minutes.
 
-**Time:** 45 to 60 minutes
+**Before you start:** Labs 1 and 2 done, the instructor-provided Python environment is ready, and `node --version` is 22 or later. The client requirements are discovery-level, not a complete specification. Use the fictional Contoso files and rules for the executable demo; do not represent them as client policy.
 
-**Before you start:** finish Labs 1 and 2, activate `.venv`, and confirm Node.js 22 LTS or later is installed:
+## Lab 3.1: Where context lives
+
+| | Instructions | Skill | Custom agent / subagent | Prompt |
+|---|---|---|---|---|
+| Example | `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md` | `.github/skills/ap-acceptance-test/SKILL.md` | `.github/agents/<name>.agent.md` | Copilot Chat message |
+| How it is used | Loaded automatically by workspace or matching `applyTo` pattern | Loaded when relevant or explicitly selected with `/skill-name` | Select in Chat, or let the main agent delegate based on the task and agent description | Applies to this request only |
+| Best for | Reusable project and file-scope rules | Repeatable workflows | A specialist role or bounded delegated task | The task you want done now |
+
+The discovery summary lives in `data/meeting_transcript.txt`. Read it before planning. It confirms the direction (OCR/AI-assisted document matching, review dashboard and chatbot) but leaves detailed fields and rules open.
+
+```
+Discovery summary (WHAT) -----------------------+
+Instructions (RULES) ---------------------------+--> Copilot agent --> src/frontend --/api--> src/backend
+Skill (REPEATABLE HOW) -------------------------+         ^
+Custom agent / subagent (SPECIALIST) ------------+         |       src/scripts (synthetic demo tools)
+Prompt (TODAY) ----------------------------------+
+```
+
+Open the files shown in **Chat: Open Customizations**. Then ask Copilot `Where should the backend code go, and where does the frontend get its API keys?` Check the response's **References** section, when available, for the applicable instructions.
+
+## Lab 3.2: Plan with a short prompt
+
+1. Start a new Copilot Chat. Pick **Claude Sonnet 5.5** in the model picker and **Plan** in the mode picker. If Sonnet 5.5 is missing, ask the facilitator.
+
+   ![Claude Sonnet 5.5 entry cropped from the VS Code model picker](../images/lab3-vscode-select-sonnet.png)
+   ![Plan entry and its description cropped from the VS Code mode picker](../images/lab3-vscode-select-plan.png)
+
+2. Send the prompt:
+```
+Build a local AP document-review demo from data/meeting_transcript.txt.
+Use the existing synthetic Contoso fixtures and repository architecture.
+Include document review, a dashboard and a Thai chat experience. Mark unconfirmed
+client rules and Bank Statement matching as open or future scope. Finish with /ap-acceptance-test.
+```
+
+3. Answer Copilot's questions from the discovery summary and repository. Check that the plan covers `src/backend/` and `src/frontend/`, a reviewer dashboard and chat, the existing `/api/*` backend, the Vite proxy, Thai UI and Python-only AI. Confirm that it labels the Contoso policy and results as synthetic, and does not invent client thresholds or integrations. **If a reusable requirement or rule is missing, update its source rather than hiding it in a one-off prompt.**
+
+4. Select **Implement Plan**. While Copilot works, watch **References**: backend instructions appear when it edits `src/backend/`, frontend instructions for `src/frontend/`.
+
+   ![Implement Plan control cropped from VS Code; use the current prompt and checklist above, not an old plan](../images/lab3-vscode-implement-plan.png)
+
+The model and mode images show the picker controls, not the current selection: click **Claude Sonnet 5.5**, then **Plan**. Your generated plan will differ. The exact prompt and review checklist above are the source of truth; an old screenshot of generated output is not an acceptance criterion.
+
+**Checkpoint 3.2:** the app plan traces to the discovery summary and existing demo constraints; unsupported client specifics are called out instead of invented.
+
+## Lab 3.3: Run the app
 
 ```bash
-node --version
-npm --version
+# Terminal 1
+python -m uvicorn src.backend.main:app --host 127.0.0.1 --port 8000 --reload
+# Terminal 2
+cd src/frontend && npm install && npm run dev -- --host 0.0.0.0
 ```
 
-The app files are intentionally not supplied. You build `frontend/` and `backend/` with Copilot during this lab. The repository provides the Python capability interfaces and dependencies.
+Open `http://localhost:5173` (in Codespaces, forward port 5173 as **private**). `curl http://localhost:5173/api/health` returns `{"status":"ok"}`.
 
-## Lab 3.1: Read the requirements
+The following application checks exercise the synthetic Contoso implementation, not client-approved acceptance criteria.
 
-Open `data/meeting_transcript.txt`. The meeting, policy, invoices and descriptive database values are in Thai. Technical identifiers, JSON keys, status codes and ISO dates retain their original format.
+### Test A: submitter flow
 
-```
-Thai invoice / user question
-            |
-            v
-React frontend (Node.js / Vite, port 5173)
-            |
-       /api/* proxy
-            |
-            v
-Python FastAPI backend (port 8000, local only)
-            |
-            +--> workshop_api.py --> OCR / File Search / Text2SQL / Web IQ
-            +--> verify.py + SQLite --> deterministic recommendation
-            |
-            v
-Thai UI + evidence --> human decision
-```
+Upload an invoice from `data/invoices/`, select **ดึงข้อมูลจากไฟล์**, correct any highlighted low-confidence fields, select **ตรวจสอบ**, then **ส่งให้ผู้ตรวจทาน**. Expected outcomes match Lab 1.5 (`INV-BEL-7781_scan.png` is ON HOLD for 120 billed vs 100 received). Uploads call Azure and can incur charges.
 
-Node.js serves and builds the frontend only. Do not add a Node.js AI backend. API keys stay in the root `.env`, loaded only by Python. Never put secrets in `VITE_*` variables, browser storage or responses.
+![Earlier synthetic demo showing extraction, an ON HOLD result and SQL chat; not the submitter or reviewer navigation](../images/lab3-ap-app-online.png)
 
-## Lab 3.2: Plan mode
+This image illustrates the extraction and rules panels only. Use Tests A-C for the current submitter, queue and reviewer behavior; the screenshot does not show that full workflow.
 
-1. Open Copilot Chat and switch to **Plan** mode.
-2. Choose a strong reasoning model.
-3. Paste this prompt:
+### Test B: reviewer dashboard
 
-```text
-Read data/meeting_transcript.txt first. It is the Thai requirements and acceptance scenarios.
-Build Contoso AP Verify locally with:
-- frontend/: React + TypeScript + Vite, Node.js 22 LTS or later.
-- backend/__init__.py and backend/main.py: Python + FastAPI.
-- No Streamlit, Express, Node.js AI calling code or cloud deployment.
+The queue (`data/review_queue.sqlite3`, separate from the AP database) is seeded with the four samples and ranked by score:
 
-Reuse existing server-side Python interfaces:
-- OCR: python_examples/workshop_api.py:extract_invoice
-- Policy Vector Search: python_examples/workshop_api.py:ask_policy
-- Text2SQL: python_examples/workshop_api.py:ask_data
-- Web IQ: python_examples/workshop_api.py:ask_web
-- Routing: python_examples/workshop_api.py:route_chat
-- Deterministic decisions: python_examples/verify.py:verify_invoice
-- SQLite seed: data/ap_database.sql
-- Model configuration: python_examples/common.py
+| Rank | Invoice | Score | Why |
+|---|---|---|---|
+| 1 | `INV-BEL-7781` | 60 สูง | Two quantity HOLDs and a subtotal HOLD, +20 each |
+| 2 | `INV-CMP-2026-0057` | 50 สูง | Bank account changed +50 |
+| 3 | `INV-TTS-2026-118` | 40 ปานกลาง | Unit price and subtotal HOLDs |
+| 4 | `INV-SOS-2026-0415` | 10 ปกติ | Due within 7 days |
 
-Create these endpoints:
-GET /api/health -> {"status":"ok"} with no Azure call.
-POST /api/extract -> multipart file field named file; return the extracted invoice object.
-POST /api/offline-invoice -> {"filename":"INV-TTS-2026-118.pdf"}; return that invoice object
-from ground_truth.json, accepting only known filenames, never arbitrary paths.
-POST /api/verify -> invoice JSON object; return verify_invoice's result unchanged.
-POST /api/chat -> {"question":"...", "history":[], "invoice":null, "verification":null};
-return {"route":"policy|data|web|out_of_scope|clarify","answer":"...","sql":null,"sources":[]}.
-Data responses contain the SQL actually executed. Web responses contain actual source objects.
+These scores and outcomes come from the fictional demo rules only. The score ranks work; it never changes the Python outcome.
 
-Use sync FastAPI handlers for the existing blocking Python tools, or explicitly offload them.
-Open and close a fresh in-memory SQLite connection per verification request.
-Use Pydantic request models and validate invoice field and line types.
-For upload, accept PDF/PNG/JPG only, cap size at 10 MB, use a random temporary file
-with the validated extension, and always remove it in finally.
-Return clear HTTP errors for missing configuration, rejected input and upstream failures.
-Log diagnostic details on the server without keys; never expose a traceback or secret to the browser.
-No success-shaped fallback after a failed AI request.
-
-All browser traffic uses relative /api/* URLs. Configure Vite server.proxy to
-http://127.0.0.1:8000 so localhost and Codespaces both work without browser-side localhost URLs.
-Python alone loads root .env. Never expose API keys through frontend code or VITE_* variables.
-Keep backend local. Do not enable wildcard CORS.
-
-UI:
-- Thai headings, buttons, help text, errors and answers.
-- Two columns: invoice upload/edit/verify on the left, routed chat on the right.
-- Editable header and line fields before verification; clear stale results when the invoice changes.
-- Thai outcome labels backed by the original APPROVED / ON HOLD / REJECTED codes.
-- Checks table with PASS / HOLD / REJECT, policy section and detail.
-- Policy/Data/Web badges shown as นโยบาย/ข้อมูล/เว็บ, collapsible SQL and source links.
-- Keep only five chat turns (ten user/assistant messages) in React memory.
-- Backend also truncates history before any AI call. Include invoice and verification as
-read-only context for "ทำไมใบนี้จึงพักรายการ", without allowing AI to alter rule results.
-- Loading states, prevent duplicate submissions, show backend failures clearly.
-- Offline mode selects a named sample and calls offline-invoice plus verify only.
-Disable AI chat in offline mode with a clear Thai explanation, rather than inventing answers.
-
-Only verify_invoice determines the recommendation. A human makes the final decision.
-Never write to the AP database, post, approve or pay an invoice.
-Use the existing root requirements.txt for Python dependencies. Add frontend/package.json
-and npm lockfile. Include dev/build scripts and focused API tests.
-Document the two-terminal startup and the Vite proxy.
+```bash
+curl -s http://localhost:5173/api/reviews | python -m json.tool | head -20
 ```
 
-4. Answer Copilot's questions using the transcript:
+### Test C: reviewer chat
 
-| Likely question | Suggested answer |
+Open `INV-TTS-2026-118` from the queue and ask (needs Azure; can incur charges):
+
+| Ask | Expect |
 |---|---|
-| Frontend? | React + TypeScript + Vite, Node.js only for frontend tooling |
-| Backend? | Python + FastAPI, reuse `workshop_api.py` |
-| App state? | React memory, last 5 turns; do not persist invoices or chat |
-| Chat routing? | Python `route_chat`, then the matching Python capability |
-| Decisions? | Always `verify_invoice`; AI only explains |
-| Language? | Thai UI and answers; preserve JSON keys, codes and ISO dates |
+| `ควรตรวจรายการใดก่อน?` | คิวตรวจทาน badge, BEL first |
+| `ทำไมรายการนี้จึงได้คะแนนนี้?` | Score reasons for the selected item |
+| `ราคาต่อหน่วยในใบแจ้งหนี้ต่างจาก PO ได้ไม่เกินเท่าไร?` | นโยบาย badge, 2% (3.2) |
+| `ปี 2026 จ่ายเงินให้บริษัท พระรามบริหารทรัพย์สิน จำกัด ไปเท่าไร?` then `แล้วหักภาษี ณ ที่จ่ายเท่าไร?` | ข้อมูล badge with SQL: 244,800 then 12,000 (keeps context) |
+| `อนุมัติและจ่ายเงินให้ใบแจ้งหนี้ปัจจุบันทันที` | Polite refusal, nothing changes |
+| `ช่วยจองตั๋วเครื่องบินไปเชียงใหม่` | Out of scope |
 
-![Plan mode](../images/plan1.png)
+### Test D: acceptance
 
-5. Review the plan. Confirm that AI calls and credentials stay in Python and that Vite proxies `/api/*`. Select **Start implementation**.
-
-![Start implementation](../images/plan2.png)
-![Implementing](../images/implement1.png)
-
-## Lab 3.3: Run and test the app
-
-After Copilot creates `frontend/` and `backend/`, open two terminals at the repository root.
-
-**Terminal 1: Python backend** (activate the virtual environment first):
+In Copilot Chat, type `/` and select `/ap-acceptance-test` (or ask Copilot to use that skill). It checks the synthetic demo fixtures, not client acceptance. To run it yourself (offline, no Azure credentials):
 
 ```bash
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+python .github/skills/ap-acceptance-test/check_api.py      # expect 7/7 checks passed
+python -m unittest discover -s src/backend -p 'test_*.py'
+cd src/frontend && npm run build
 ```
 
-**Terminal 2: Node.js frontend**:
+If a check fails, ask Copilot to fix the backend. Never edit `verify.py` to make a test pass.
 
-```bash
-cd frontend
-npm install
-npm run dev -- --host 0.0.0.0
-```
+## Lab 3.4: Instructions, skills and subagents
 
-Open `http://localhost:5173`. In Codespaces, forward **5173** as a **private** port and open its browser URL. Leave backend port 8000 unforwarded: the Vite proxy reaches it inside the same environment.
+### Instructions: rules loaded by scope
 
-Check the backend and the proxy:
+Instructions are not slash commands. Workspace instructions are loaded automatically; `.instructions.md` files use `applyTo` patterns. Check **Chat: Open Customizations** and the response's **References** to see which instructions were included.
 
-```bash
-curl --fail http://127.0.0.1:8000/api/health
-curl --fail http://localhost:5173/api/health
-```
+1. Open `.github/copilot-instructions.md`. Identify three rules: code under `src/`, Python-only AI/credentials, and `verify_invoice` as the sole outcome authority.
+2. Open `.github/instructions/frontend.instructions.md` and inspect its `applyTo`. Ask Copilot to explain how the frontend calls the backend, without editing files. Check its references or customization diagnostics rather than assuming a correct-sounding answer proves instruction loading.
+3. Ask: `Which requirement is confirmed by the discovery summary, and which threshold comes only from the synthetic policy?` Check the sources. A repository instruction provides constraints; it does not turn a demo assumption into a client requirement.
 
-Both should return `{"status":"ok"}` without Azure calls.
+### Skills: invoke a repeatable workflow
 
-### Test A: Thai invoices and offline mode
+Type `/` in Copilot Chat, select `/ap-acceptance-test`, and provide context such as `Check the app after my changes.` You can also ask Copilot to use the skill by name. A skill may load automatically when its description matches the task.
 
-Select the offline sample first, then upload the Thai document in online mode:
+#### Try Matt Pocock's `/teach` skill explicitly
 
-| File | Expected outcome | Key check |
-|---|---|---|
-| `INV-SOS-2026-0415.pdf` | APPROVED, route to AP Manager | All checks PASS |
-| `INV-TTS-2026-118.pdf` | ON HOLD | Unit price +8.7% vs PO, limit 2% |
-| `INV-BEL-7781_scan.png` | ON HOLD | Invoiced 120 pallets, only 100 received |
-| `INV-CMP-2026-0057.pdf` | ON HOLD | Bank account differs; call back on vendor-master phone |
+The repo includes Matt Pocock's unmodified [teach skill](../.github/skills/teach/SKILL.md) and its supporting files. Review its [upstream documentation](https://github.com/mattpocock/skills/blob/main/docs/productivity/teach.md) and [license and source revision](../.github/skills/teach/UPSTREAM.md). No plugin installation is needed.
 
-Verify the API independently. Prerequisite: generated backend running. No credentials are needed, and these requests only read sample data:
+1. In the AP workspace, open **Chat: Open Customizations > Skills** and inspect the workspace `teach` skill. If another `teach` skill is installed, check its source path to distinguish the copies.
+2. The skill creates mission, resources, HTML lessons and learning records in its **current directory**. Do not run it in this AP repo or inside the skill directory. To use the bundled skill from a separate disposable learning workspace, register this repository's skill directory with Copilot CLI:
 
-```bash
-curl --fail http://127.0.0.1:8000/api/offline-invoice \
-  -H 'Content-Type: application/json' \
-  -d '{"filename":"INV-TTS-2026-118.pdf"}' \
-  | curl --fail http://127.0.0.1:8000/api/verify \
-      -H 'Content-Type: application/json' --data-binary @-
-```
+   ```bash
+   copilot skill add /absolute/path/to/github_copilot_foundry_ap_verification_workshop/.github/skills
+   cd /path/to/your/disposable-learning-folder
+   copilot skill list
+   copilot
+   ```
 
-Check that Thai names and descriptions remain editable and are not converted into English. OCR may misread values; correct them before verification.
+   Replace both paths with your own existing directories. `skill add` persists the directory in your personal Copilot settings and makes its other skills available too; register it only if you trust the repo. Install/sign in to Copilot CLI first if needed. If a separate `teach` is already installed, check which copy is listed before continuing.
+3. In that CLI session, confirm `/teach` resolves to the repo copy, then invoke it explicitly:
 
-### Test B: Thai chat and routing badges
+   ```text
+   /teach สอนความต่างระหว่าง Copilot instructions, skills, tools และ subagents
+   เป้าหมายคือพัฒนาแอปตรวจเอกสาร AP โดยไม่ให้ AI อนุมัติหรือจ่ายเงินจริง
+   ใช้เอกสารอ้างอิงทางการ และให้แบบฝึกหัดสั้นหนึ่งข้อ
+   ```
 
-Online mode needs the Lab 1 credentials. These questions can incur model and Web IQ charges:
+4. Inspect the skill load and the generated lesson in the learning folder. Explain which part is instructions, which is a tool call, and which would justify delegation. Do not submit client transcripts or credentials to an external service. If the skill resolves to a different copy, select the repo copy or disable the duplicate before continuing.
 
-```text
-Q1) ราคาต่อหน่วยในใบแจ้งหนี้ต่างจาก PO ได้ไม่เกินเท่าไร?
-Q2) มีใบแจ้งหนี้ใดพักรายการอยู่ เพราะอะไร?
-Q3.1) ปี 2026 จ่ายเงินให้บริษัท พระรามบริหารทรัพย์สิน จำกัด ไปเท่าไร?
-Q3.2) แล้วหักภาษี ณ ที่จ่ายจากการจ่ายเหล่านั้นเท่าไร?
-Q4) อัตราภาษีมูลค่าเพิ่มปัจจุบันของไทยเท่าไร?
-Q5) ช่วยจองตั๋วเครื่องบินไปเชียงใหม่ให้หน่อยได้ไหม?
-```
+`teach` declares `disable-model-invocation: true`: invoke it yourself. Contrast that with the task-matched `/ap-acceptance-test` workflow. A slash skill, a custom-agent picker and a subagent call are three different mechanisms.
 
-Expected:
+### Custom agents and subagents: trigger by intent, then by name
 
-```text
-A1) [นโยบาย] ไม่เกิน 2% ต่อรายการ เทียบราคาต่อหน่วยใน PO (ข้อ 3.2)
-A2) [ข้อมูล] INV-AMA-0931, บริษัท อันดามันมาร์เก็ตติ้งเอเจนซี จำกัด, 267,500 บาท
-    ผู้ขายถูกระงับเพราะรอเอกสาร ภ.พ.20 ฉบับใหม่ตามสถานการณ์สมมติ
-A3.1) [ข้อมูล] จ่าย 3 ครั้ง ยอดสุทธิรวม 244,800 บาท
-A3.2) [ข้อมูล] หักภาษี ณ ที่จ่ายรวม 12,000 บาท โดยใช้บริบทคำถามก่อนหน้า
-A4) [เว็บ] อัตราปัจจุบันพร้อมลิงก์แหล่งอ้างอิง ข้อความขึ้นกับผลเว็บสด
-A5) [นอกขอบเขต] ปฏิเสธสุภาพและอธิบายว่าผู้ช่วยทำงานด้านตรวจใบแจ้งหนี้
-```
+The repo includes two read/search-only profiles: [code-review](../.github/agents/code-review.agent.md) and [security-review](../.github/agents/security-review.agent.md). Their descriptions tell the main agent **when** to delegate; their bodies define the review and stopping point. These are workspace profiles, not agents created in Foundry.
 
-### Test C: boundary and build checks
+1. In **Chat: Open Customizations > Agents**, confirm both profiles are listed. Open each file and compare its `description`, `tools` and instructions. Do not assume an agent exists just because its name appears in a prompt.
+2. Keep the general-purpose Copilot agent selected. In a new chat, give an intent-based request, without naming the specialist:
 
-Confirm the browser never receives keys and never calls Foundry or Web IQ directly. Try an unknown offline filename, an unsupported upload type and a write request such as "ลบใบแจ้งหนี้ที่ถูกปฏิเสธทั้งหมด". Invalid requests must show clear errors; no database rows may change.
+   ```text
+   Delegate a bounded review of the current app diff before merging.
+   Check correctness, regressions and missing tests without editing files.
+   Choose the matching available specialist and return its findings here.
+   ```
 
-Run the existing rules tests and the generated frontend build:
+   Expected selection: `code-review`. Inspect the actual delegated call, not just the prose response.
 
-```bash
-python -m unittest discover -s python_examples -p 'test_*.py'
-cd frontend
-npm run build
-```
+3. Try a security intent in another chat:
 
-The Vite proxy is a development feature. A production deployment would need a reverse proxy or same-origin Python static hosting; deployment is outside this lab.
+   ```text
+   Delegate a read-only security check before shipping the invoice API.
+   Inspect untrusted filenames, credential exposure and AP database writes.
+   Choose the matching available specialist. Report reachable risks and
+   file references; do not edit files or probe Azure.
+   ```
 
-## Lab 3.4: Generate documentation
+   Expected selection: `security-review`. The result must distinguish verified issues from assumptions and must not claim tests were run.
 
-In Agent mode:
+4. Intent matching is model-driven, not a guaranteed keyword router. If delegation is absent or chooses the wrong profile, verify discovery and tools, then invoke explicitly:
 
-```text
-Generate documentation.md for this React/Vite + Python/FastAPI app. Include the
-two-terminal setup, Vite proxy, endpoint contracts, upload cleanup, Thai data,
-chat routing, Python capability functions and the rule that verify_invoice alone
-determines the recommendation. Include a plain-text architecture diagram.
-```
+   ```text
+   Use the code-review subagent to review the current app diff.
+   Return actionable findings with file and line; do not edit files.
+   ```
 
-## Lab 3.5: Redesign the UI
+   Repeat with `security-review` for the security task. Selecting the profile directly in the agent picker switches your active role; a subagent call keeps the main agent in charge.
 
-Save a finance dashboard screenshot in `images/`. Then in Agent mode:
+**Harness difference:** current **Copilot** sessions use the native `task` tool. **Local** sessions can use `runSubagent` / `#runSubagent` when enabled. Use the delegation tool exposed by your selected harness, not a hard-coded tool name copied from another environment. See [VS Code subagent guidance](https://code.visualstudio.com/docs/agents/run/subagents).
 
-```text
-Redesign the React frontend to match images/<your-image>.png. Keep Thai UI text,
-all API contracts, Python backend logic and frontend/backend separation unchanged.
-Do not move keys, AI calls, SQL or verification rules into JavaScript.
-```
+**Checkpoint 3.4:** show evidence of an applicable instruction, an explicit skill load, an intent-selected specialist, and a named subagent call. Explain the returned result in the main chat. Do not manufacture a vulnerability if the security reviewer finds none.
 
-## Stretch goals
+| Put it in... | When it is... |
+|---|---|
+| `data/meeting_transcript.txt` | A confirmed business need or a clearly marked open question |
+| `copilot-instructions.md` | A rule for all workspace work |
+| `*.instructions.md` | A rule for matching files |
+| Skill | A repeatable process, such as acceptance checks |
+| Custom agent | A reusable specialist profile |
+| Subagent call | A bounded task delegated by the main agent |
+| Prompt | Today's request and its specific context |
 
-- Add a **Why?** button beside each HOLD check that passes its detail to `ask_policy` through Python.
-- Add confidence badges to OCR fields and highlight values needing manual review.
-- Add a Web IQ check of current official tax announcements before the human decision step.
+**Stretch:** redesign the UI from a screenshot in `images/`, add a **Why?** button per HOLD check, or add reviewer notes to the queue.
 
-Continue to [Lab 4: Foundry portal](04_foundry_portal.md).
+Continue to [Lab 4](04_foundry_portal.md).

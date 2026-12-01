@@ -1,0 +1,222 @@
+"""Offline tests for the rules, Text2SQL guardrail and Content Understanding extraction."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from pypdf import PdfReader
+
+from src.scripts.common import DATA, GROUND_TRUTH
+from src.scripts.text2sql import assert_read_only
+from src.scripts.verify import verify_invoice
+from src.scripts import workshop_api
+
+
+class PythonWorkshopTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.conn = sqlite3.connect(":memory:")
+        cls.conn.row_factory = sqlite3.Row
+        cls.conn.executescript((DATA / "ap_database.sql").read_text(encoding="utf-8"))
+        cls.invoices = json.loads(GROUND_TRUTH.read_text(encoding="utf-8"))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.conn.close()
+
+    def test_sample_outcomes_match_the_workshop_scenarios(self):
+        expected = {
+            "INV-SOS-2026-0415.pdf": "APPROVED",
+            "INV-TTS-2026-118.pdf": "ON HOLD",
+            "INV-BEL-7781.pdf": "ON HOLD",
+            "INV-CMP-2026-0057.pdf": "ON HOLD",
+        }
+        for name, outcome in expected.items():
+            with self.subTest(invoice=name):
+                result = verify_invoice(self.conn, self.invoices[name])
+                self.assertEqual(result["outcome"], outcome)
+
+    def test_duplicate_invoice_is_rejected(self):
+        invoice = dict(self.invoices["INV-SOS-2026-0415.pdf"])
+        invoice["invoice_number"] = "INV-SOS-2026-0388"
+        result = verify_invoice(self.conn, invoice)
+        self.assertEqual(result["outcome"], "REJECTED")
+        self.assertTrue(any(check["id"] == "duplicate" and check["status"] == "REJECT"
+                            for check in result["checks"]))
+
+    def test_sql_guardrail_accepts_select_and_blocks_writes(self):
+        self.assertEqual(assert_read_only("SELECT 1;"), "SELECT 1")
+        for sql in ("DELETE FROM invoices", "SELECT 1; DROP TABLE invoices", "PRAGMA table_info(invoices)"):
+            with self.subTest(sql=sql), self.assertRaises(ValueError):
+                assert_read_only(sql)
+
+    def test_thai_invoices_remain_consistent_with_database_and_ocr(self):
+        ocr = workshop_api._load("02_content_understanding.py", "ap_cu_test")
+        for filename, invoice in self.invoices.items():
+            with self.subTest(invoice=filename):
+                vendor = self.conn.execute(
+                    "SELECT vendor_name FROM vendors WHERE tax_id=?", (invoice["vendor_tax_id"],)
+                ).fetchone()
+                self.assertEqual(vendor["vendor_name"], invoice["vendor_name"])
+                if not filename.endswith(".pdf"):
+                    continue
+                reader = PdfReader(DATA / "invoices" / filename)
+                self.assertEqual(len(reader.pages), 1)
+                text = reader.pages[0].extract_text()
+                self.assertIn(invoice["vendor_name"], text)
+                self.assertIn("ใบกำกับภาษี", text)
+                self.assertIn(invoice["invoice_number"], text)
+                self.assertEqual(
+                    ocr._extract_bank_details(text), (invoice["bank_name"], invoice["bank_account"])
+                )
+                for line in invoice["lines"]:
+                    self.assertIn(line["item_code"], text)
+                    description = self.conn.execute(
+                        "SELECT description FROM po_lines WHERE po_number=? AND item_code=?",
+                        (invoice["po_number"], line["item_code"]),
+                    ).fetchone()["description"]
+                    self.assertEqual(line["description"], description)
+                    self.assertIn("".join(description.split()), "".join(text.split()))
+
+    def test_ocr_bank_parser_preserves_english_and_handles_thai(self):
+        ocr = workshop_api._load("02_content_understanding.py", "ap_cu_test")
+        for text, expected in (
+            ("Please remit to: Bangkok Bank, Account No. 234-5-67890-1",
+             ("Bangkok Bank", "234-5-67890-1")),
+            ("โอนเงินไปยัง: ธนาคารกรุงเทพ,\nเลขที่บัญชี 234-5-67890-1",
+             ("ธนาคารกรุงเทพ", "234-5-67890-1")),
+            ("ไม่มีรายละเอียดบัญชี", (None, None)),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(ocr._extract_bank_details(text), expected)
+
+    CFG = {
+        "cu_endpoint": "https://example.cognitiveservices.azure.com/",
+        "api_key": "test-key",
+        "chat_deployment": "test-chat",
+        "cu_analyzer_id": "apInvoiceTh",
+        "cu_completion_model": "gpt-4.1",
+        "cu_embedding_model": "text-embedding-3-large",
+    }
+
+    @staticmethod
+    def _cu_fields(invoice: dict) -> dict:
+        def field(kind, value, confidence=0.95):
+            key = {"string": "valueString", "date": "valueDate", "number": "valueNumber",
+                   "integer": "valueInteger"}[kind]
+            return {"type": kind, key: value, "confidence": confidence}
+
+        cu = workshop_api._load("02_content_understanding.py", "ap_cu_fields_helper")
+        fields = {name: field(kind, invoice[key])
+                  for name, (key, kind, _method, _desc) in cu.CU_HEADER_FIELDS.items()}
+        fields["Lines"] = {"type": "array", "valueArray": [
+            {"type": "object", "valueObject": {
+                name: field(kind, line[key]) for name, (key, kind, _desc) in cu.CU_LINE_FIELDS.items()
+            }} for line in invoice["lines"]
+        ]}
+        return fields
+
+    def test_layout_genai_sends_file_to_cu_layout_then_strict_schema(self):
+        cu = workshop_api._load("02_content_understanding.py", "ap_cu_layout_test")
+        invoice = {k: v for k, v in self.invoices["INV-TTS-2026-118.pdf"].items() if not k.startswith("_")}
+        invoice["vendor_tax_id"] = "0-1055-62223-33-4"
+        markdown = "# ใบกำกับภาษี\n\n| รหัสสินค้า | จำนวน |\n| --- | --- |\n| SVC-LAPTOP-IMG | 40 |\n"
+        create = unittest.mock.Mock(return_value=SimpleNamespace(output_text=json.dumps(invoice)))
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        replies = [
+            (202, {"Operation-Location": "https://example.test/op"}, b""),
+            (200, {}, b'{"status": "Running"}'),
+            (200, {}, json.dumps({"status": "Succeeded",
+                                  "result": {"contents": [{"markdown": markdown}]}}).encode()),
+        ]
+        path = DATA / "invoices" / "INV-TTS-2026-118.pdf"
+        with patch.object(cu, "_request", side_effect=replies) as request, \
+                patch.object(cu.time, "sleep"), patch.object(cu, "client_for", return_value=client):
+            result = cu.extract_layout_genai(path, self.CFG)
+        analyze = request.call_args_list[0]
+        self.assertIn("/contentunderstanding/analyzers/prebuilt-layout:analyzeBinary?api-version=2025-11-01",
+                      analyze.args[0])
+        self.assertEqual(analyze.kwargs["headers"]["Content-Type"], "application/pdf")
+        self.assertEqual(analyze.kwargs["data"], path.read_bytes())
+        payload = create.call_args.kwargs
+        self.assertEqual(payload["model"], "test-chat")
+        self.assertIn(markdown, payload["input"][0]["content"])
+        self.assertEqual(payload["text"]["format"]["schema"], cu.INVOICE_SCHEMA)
+        self.assertEqual(result["vendor_tax_id"], "0105562223334")
+        truth = self.invoices["INV-TTS-2026-118.pdf"]
+        self.assertTrue(all(row["match"] for row in cu.compare_to_truth(result, truth)))
+
+    def test_cu_fields_map_to_invoice_and_score_against_ground_truth(self):
+        cu = workshop_api._load("02_content_understanding.py", "ap_cu_map_test")
+        truth = self.invoices["INV-BEL-7781.pdf"]
+        fields = self._cu_fields(truth)
+        fields["VendorTaxId"]["valueString"] = "0 1055 59876 54 3"
+        invoice = cu.cu_fields_to_invoice(fields)
+        self.assertEqual(invoice["_method"], "cu-fields")
+        self.assertEqual(invoice["_confidence"]["total"], 0.95)
+        self.assertTrue(all(row["match"] for row in cu.compare_to_truth(invoice, truth)))
+        self.assertEqual(verify_invoice(self.conn, {k: v for k, v in invoice.items() if not k.startswith("_")})
+                         ["outcome"], "ON HOLD")
+
+        invoice["lines"][0]["quantity"] = 999
+        invoice["bank_account"] = "000-0-00000-0"
+        failed = {row["field"]: row for row in cu.compare_to_truth(invoice, truth) if not row["match"]}
+        self.assertEqual(set(failed), {"bank_account", "line 1"})
+        self.assertEqual(failed["line 1"]["detail"], "quantity")
+
+    def test_field_analyzer_is_created_once_with_thai_schema(self):
+        cu = workshop_api._load("02_content_understanding.py", "ap_cu_create_test")
+        with patch.object(cu, "_request", side_effect=[
+            (404, {}, b'{"error": {"code": "NotFound"}}'),
+            (201, {"Operation-Location": "https://example.test/op"}, b"{}"),
+            (200, {}, b'{"status": "Succeeded"}'),
+        ]) as request, patch.object(cu.time, "sleep"):
+            self.assertEqual(cu.ensure_field_analyzer(self.CFG), "apInvoiceTh")
+        put = request.call_args_list[1]
+        self.assertEqual(put.kwargs["method"], "PUT")
+        body = json.loads(put.kwargs["data"])
+        self.assertEqual(body["baseAnalyzerId"], "prebuilt-document")
+        self.assertEqual(body["models"]["completion"], "gpt-4.1")
+        self.assertIn("เลขประจำตัวผู้เสียภาษี", body["fieldSchema"]["fields"]["VendorTaxId"]["description"])
+        self.assertEqual(body["fieldSchema"]["fields"]["Lines"]["type"], "array")
+
+        existing = json.dumps({"description": cu.ANALYZER_DESCRIPTION}).encode()
+        with patch.object(cu, "_request", return_value=(200, {}, existing)) as request:
+            self.assertEqual(cu.ensure_field_analyzer(self.CFG), "apInvoiceTh")
+        request.assert_called_once()
+
+    def test_cu_surfaces_failed_and_empty_analysis(self):
+        cu = workshop_api._load("02_content_understanding.py", "ap_cu_errors_test")
+        for response, error, message in (
+            ({"status": "Failed", "error": {"message": "Unreadable file"}}, RuntimeError, "Unreadable file"),
+            ({"status": "Succeeded", "result": {"contents": [{"markdown": " \n"}]}}, ValueError, "no invoice text"),
+        ):
+            with self.subTest(response=response), \
+                    patch.object(cu, "_request", side_effect=[
+                        (202, {"Operation-Location": "https://example.test/op"}, b""),
+                        (200, {}, json.dumps(response).encode()),
+                    ]), patch.object(cu.time, "sleep"), \
+                    patch.object(cu, "client_for") as client, \
+                    self.assertRaisesRegex(error, message):
+                cu.extract_layout_genai(DATA / "invoices" / "INV-TTS-2026-118.pdf", self.CFG)
+            client.assert_not_called()
+
+    def test_chat_router_serializes_thai_context_for_responses_api(self):
+        create = unittest.mock.Mock(return_value=SimpleNamespace(output_text="data"))
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        history = [{"role": "user", "content": str(index)} for index in range(12)]
+        question = "ปี 2026 จ่ายเงินให้ผู้ขายรายใดมากที่สุด?"
+        with patch.object(workshop_api, "config", return_value={"chat_deployment": "test"}), \
+                patch.object(workshop_api, "client_for", return_value=client):
+            self.assertEqual(workshop_api.route_chat(question, history), "data")
+        payload = json.loads(create.call_args.kwargs["input"])
+        self.assertEqual(payload["question"], question)
+        self.assertEqual(payload["recent_conversation"], history[-10:])
+
+
+if __name__ == "__main__":
+    unittest.main()

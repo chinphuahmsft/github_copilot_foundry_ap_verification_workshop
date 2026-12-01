@@ -1,285 +1,138 @@
 # Lab 1: Setup
 
-**Goal:** finish this lab with a working environment and every check green, so the later labs only need you to follow the steps.
+**Goal:** a working environment with every check green. **Time:** 30 minutes.
 
-**Time:** 30 to 40 minutes
+> **Instructor-provided environment?** Skip the "create" steps in 1.1 and 1.2; only check.
 
-| Step | What you do | Done when |
-|---|---|---|
-| 1.0 | Accounts, Codespaces, GitHub Copilot | Copilot Chat answers in VS Code |
-| 1.1 | Sign in to Azure and open your Foundry project | You can see the project in ai.azure.com |
-| 1.2 | Check (or deploy) the chat and vision models | Two deployments in **Succeeded** state |
-| 1.3 | Copy endpoint, key and project endpoint | You have 3 values in a notepad |
-| 1.4 | Confirm Document Intelligence (OCR) | You know your `cognitiveservices` endpoint |
-| 1.5 | Get a Web IQ API key | You have a `WEBIQ_API_KEY` |
-| 1.6 | Create `.env`, install Python packages, run setup check | All rows PASS (Web IQ may be SKIP) |
-| 1.7 | Run offline tests and pipeline | All Python tests pass and you see 4 outcomes |
+## Lab 1.0: Codespaces and GitHub Copilot
 
-> **Instructor-provided environment?** If your instructor gave you a credentials block, skip the "create" parts of 1.1 and 1.2 and only do the "check" parts.
+1. Give the instructor your GitHub username so a Copilot license can be assigned, then accept the invitation.
+2. Open this repository on GitHub and select **Code > Codespaces > Create codespace on main**. Codespaces includes Python 3.11 and Copilot.
 
----
+   ![Codespaces tab in the signed-in GitHub Code menu; cropped to omit the old file listing and account controls](../images/setup_code_space.png)
 
-## Lab 1.0: Accounts, Codespaces and GitHub Copilot
+   An existing codespace appears as a named row; use **+** to create another only if needed. Your first-time view may instead show **Create codespace on main**.
 
-1. Share your GitHub username or email with the instructor before the event so a Copilot license can be assigned. Accept the email invitation to join the workshop organization.
-
-2. **Preferred option: GitHub Codespaces.** Open this repository on GitHub, then select **Code > Codespaces > Create codespace on main**.
-
-   ![Codespaces access check](../images/prereq-codespaces-access-check.png)
-
-   Codespaces already has Python 3.11 and the Copilot extension. If the page is blocked by a firewall, tell the instructor now.
-
-3. In VS Code, confirm the **GitHub Copilot** extension is installed (Codespaces does this for you).
+3. Confirm the **GitHub Copilot** extension is installed, sign in, and check that Copilot Chat lists several models.
 
    ![Copilot extension](../images/prereq-copilot-extension-install.png)
-
-4. Sign in to GitHub Copilot.
-
    ![Copilot sign-in](../images/prereq-copilot-signin.png)
-
-5. Open Copilot Chat and confirm several models are available.
-
    ![Copilot models](../images/prereq-copilot-models-enabled.png)
 
-**Backup option (local machine).** Install [VS Code](https://code.visualstudio.com/download) and [Python 3.11+](https://www.python.org/downloads/), then clone the repository:
+**Local machine instead?** Install [VS Code](https://code.visualstudio.com/download), [Python 3.11+](https://www.python.org/downloads/) and, for Lab 3, [Node.js 22+](https://nodejs.org/en/download). Then `git clone <this-repo-url>`.
 
-```bash
-git clone <this-repo-url>
-cd github_copilot_foundry_ap_verification_workshop
-python3 --version
-```
+4. Open **Chat: Open Customizations** (Command Palette). These are the harness files you will explore:
 
-**For Lab 3:** install [Node.js 22 LTS or later](https://nodejs.org/en/download) for the React/Vite frontend. In Codespaces, check the available version before the app lab:
+   ```
+   .github/
+   ├── copilot-instructions.md                         # repository-wide guidance
+   ├── instructions/frontend.instructions.md           # applies to frontend files
+   ├── instructions/python-packages.instructions.md   # applies to package files
+   ├── agents/code-review.agent.md                    # correctness review specialist
+   ├── agents/security-review.agent.md                # security review specialist
+   └── skills/ap-acceptance-test/SKILL.md              # workflow, invoked in Lab 3
+       skills/teach/SKILL.md                           # bundled teaching skill, invoked separately
+   ```
 
-```bash
-node --version
-npm --version
-```
+   Instructions are loaded by scope; you do not invoke them with a slash command. Ask Copilot:
+   `In this repo, which code is allowed to call Azure AI?` It should answer "Python only".
+   Skills and subagents are introduced in Lab 3.
 
-Node.js is frontend tooling only. Backend, AI examples and business rules still use Python. The policy, invoice PDFs, scan, database descriptions and requirements transcript are Thai; identifiers and ISO dates remain unchanged.
+**Checkpoint 1.0:** Copilot Chat answers and lists the instruction files and skill.
 
-**Checkpoint 1.0:** Copilot Chat replies to `hello` in VS Code.
+## Lab 1.1: Open your Foundry project
 
----
+1. Sign in at [portal.azure.com](https://portal.azure.com). Set up MFA with Microsoft Authenticator if prompted.
 
-## Lab 1.1: Sign in to Azure and open your Foundry project
+2. Open [ai.azure.com](https://ai.azure.com) and select the workshop Foundry project.
 
-1. Go to [portal.azure.com](https://portal.azure.com) and sign in with the account from your instructor (or your own).
+Participants should have the **Foundry User** role on the project. The instructor prepares the project and model deployments; participants should not create resources or deployments during setup. If you cannot see the project, ask the instructor to check access.
 
-   ![Azure portal sign-in](../images/prereq-azure-portal-sign-in.png)
+Follow your tenant's actual sign-in and MFA prompts. Do not photograph an Authenticator enrollment QR, recovery code, API key or personal account details.
 
-2. If prompted, set up MFA with the **Microsoft Authenticator** app and scan the QR code.
+## Lab 1.2: Check the three model deployments
 
-   ![Authenticator](../images/prereq-microsoft-authenticator-install.png)
-   ![Authenticator QR](../images/prereq-authenticator-qr-setup.png)
-
-3. Open **Subscriptions > your subscription > Resource groups**. You should see a **Foundry** resource (type *Foundry* / *Azure AI Services*) in your resource group.
-
-   ![Resource group](../images/prereq-subscription-resource-group.png)
-
-4. Open [ai.azure.com](https://ai.azure.com) and select your project.
-
-**Only if you have no Foundry project yet (own subscription):**
-
-1. In [ai.azure.com](https://ai.azure.com), select **Create new > Foundry resource**.
-2. Enter a project name (for example `ap-verify`), choose a region that offers both GPT models and Document Intelligence (for example *East US 2* or *Sweden Central*), then select **Create**.
-3. Wait 2 to 3 minutes for the resource and project to finish creating.
-
-**Checkpoint 1.1:** the Foundry portal shows your project home page.
-
----
-
-## Lab 1.2: Check (or deploy) the chat and vision models
-
-The workshop uses two deployments:
-
-| Purpose | Default deployment name | Used by |
+| Purpose | Default name | `.env` variable |
 |---|---|---|
-| Chat, Text2SQL, File Search, memo writing | `gpt-4.1-mini` | examples 1, 3, 4, 5, 6 |
-| Vision OCR (reads images) | `gpt-4.1` | example 2 `--vision` |
+| Chat, Layout + GenAI, Text2SQL, File Search | `gpt-4.1-mini` | `FOUNDRY_DEPLOYMENT_CHAT` |
+| Content Understanding fields | `gpt-4.1` | `FOUNDRY_DEPLOYMENT_CU_COMPLETION` |
+| Content Understanding embeddings | `text-embedding-3-large` | `FOUNDRY_DEPLOYMENT_EMBEDDING` |
 
-1. In the Foundry portal, open **Build > Models** (also shown as **Deployments**).
+Open **Build > Models** and confirm all three show **Succeeded**. Write down the exact names. The instructor should deploy any missing models before the lab.
 
-   ![Deployments](../images/foundry-deployments-list.png)
+**Missing one?** Ask the instructor to provision it. The instructor can open **Discover > Models**, select the model and deploy it using the approved workshop configuration. Content Understanding supports only [some models](https://learn.microsoft.com/azure/ai-services/content-understanding/service-limits#supported-generative-models).
 
-2. Confirm both deployments exist and show **Succeeded**. Write down their **exact deployment names**.
+![Real Microsoft Foundry model catalog. Availability depends on your project and region.](../images/lab4-foundry-model-catalog.png)
 
-**Only if they are missing:**
+## Lab 1.3: Create `.env`
 
-1. Open **Discover > Models**, search for the model, select it, then select **Deploy > Default settings**.
-
-   ![Discover models](../images/foundry-discover-models.png)
-
-2. Repeat for the second model. Any current GPT model that supports images works (for example `gpt-5-mini` for chat and `gpt-5` for vision). You only need to put the names in `.env` in Lab 1.6.
-
-**Checkpoint 1.2:** you have two deployment names written down.
-
----
-
-## Lab 1.3: Copy endpoint, key and project endpoint
-
-1. In the Foundry portal, open the project **Overview** page.
-2. Copy these values into a notepad:
-
-| `.env` variable | Where to find it | Example format |
-|---|---|---|
-| `FOUNDRY_ENDPOINT` | Overview > **Azure OpenAI** endpoint | `https://my-res.openai.azure.com/` |
-| `FOUNDRY_API_KEY` | Overview > **API Key** (Key 1) | 32 to 84 characters |
-| `FOUNDRY_PROJECT_ENDPOINT` | Overview > **Foundry project endpoint** | `https://my-res.services.ai.azure.com/api/projects/ap-verify` |
-
-If your instructor gave you a credentials block, map it like this:
-
-| Credentials block line | `.env` variable |
-|---|---|
-| AOAI Endpoint | `FOUNDRY_ENDPOINT` |
-| API Key 1 | `FOUNDRY_API_KEY` |
-| Project Endpoint | `FOUNDRY_PROJECT_ENDPOINT` |
-
-> **Security:** the API key is a secret. Never paste it into chat, screenshots or a commit. `.env` is already in `.gitignore`.
-
-**Checkpoint 1.3:** three values in your notepad.
-
----
-
-## Lab 1.4: Confirm Document Intelligence (OCR)
-
-A Foundry resource is also an Azure AI Services resource, so **Document Intelligence is already included**. It uses the same API key and this endpoint format:
-
-```
-https://<resource-name>.cognitiveservices.azure.com/
-```
-
-The code derives it from `FOUNDRY_ENDPOINT` automatically. Only set `FOUNDRY_DOCINTEL_ENDPOINT` if you use a separate Document Intelligence resource.
-
-**Optional: try it with no code**
-
-1. Open [Document Intelligence Studio](https://documentintelligence.ai.azure.com/studio) and select **Layout**.
-2. Choose your subscription and Foundry resource.
-3. Upload `data/invoices/INV-TTS-2026-118.pdf` and select **Run analysis**.
-4. Check that invoice text and line-item tables are found. Layout does not return named invoice fields; Lab 2.2 uses the chat model to map the Layout output into invoice JSON.
-
-**Checkpoint 1.4:** you know your `cognitiveservices` endpoint (or you will let the code derive it).
-
----
-
-## Lab 1.5: Get a Web IQ API key
-
-**Microsoft Web IQ** gives agents grounded web search results (passages with URLs). We use it to check information that changes over time, such as tax rates.
-
-1. Go to [webiq.microsoft.ai/profiles](https://webiq.microsoft.ai/profiles) and sign in.
-2. Create a profile (or open the default one) and copy its **API key**.
-3. Optional quick test (replace the placeholder):
-
-```bash
-curl -s https://api.microsoft.ai/v3/search/web \
-  -H "x-apikey: <YOUR_WEBIQ_API_KEY>" \
-  -H "content-type: application/json" \
-  -d '{"query":"Thailand VAT rate","maxResults":2,"contentFormat":"passage","maxLength":300}'
-```
-
-You should get JSON with a `webResults` array (`title`, `url`, `content`).
-
-> No Web IQ key? You can still do every other lab. Web IQ steps show **SKIP** instead of failing.
-
-**Checkpoint 1.5:** you have a Web IQ key (or you decided to skip it).
-
----
-
-## Lab 1.6: Create `.env`, install packages, run the setup check
-
-1. Create your `.env` from the template:
+From the project **Overview** page, use the endpoint and API key provided through the instructor's approved secure channel. Then:
 
 ```bash
 cp .env.template .env
 ```
-
-2. Open `.env` and replace the placeholders with the values from Labs 1.2 to 1.5:
 
 ```dotenv
 FOUNDRY_ENDPOINT=https://<resource-name>.openai.azure.com/
 FOUNDRY_API_KEY=<your-key>
 FOUNDRY_PROJECT_ENDPOINT=https://<resource-name>.services.ai.azure.com/api/projects/<project-name>
 FOUNDRY_DEPLOYMENT_CHAT=<chat-deployment-name>
-FOUNDRY_DEPLOYMENT_VISION=<vision-deployment-name>
-WEBIQ_API_KEY=<your-webiq-key>
+FOUNDRY_DEPLOYMENT_CU_COMPLETION=<gpt-4.1-deployment-name>
+FOUNDRY_DEPLOYMENT_EMBEDDING=<text-embedding-3-large-deployment-name>
 ```
 
-Leave `FOUNDRY_DOCINTEL_ENDPOINT`, `AP_POLICY_VECTOR_STORE_ID` and `AP_AS_OF_DATE` as they are.
+Leave the other values as they are. The Content Understanding endpoint is derived from `FOUNDRY_ENDPOINT`.
 
-3. Create and activate a Python virtual environment, then install the workshop dependencies:
+> **Security:** never paste the key into chat, screenshots or a commit. `.env` is gitignored.
+
+## Lab 1.4: Install and check
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+uv pip install --python "$(command -v python3)" -r requirements.txt
+python src/scripts/02_content_understanding.py --setup   # once per resource: connects CU to your models
+python src/scripts/00_check_setup.py
 ```
 
-4. Run the setup check:
+Use an existing Python installation; do not create or activate a virtual environment. If `uv` or a required package is unavailable, ask the instructor rather than switching package managers.
 
-```bash
-python python_examples/00_check_setup.py
-```
-
-Expected result (the Python example prints one status row per check):
+Expected:
 
 ```
 PASS  .env configuration                  https://<resource>.openai.azure.com/
-PASS  Chat model (gpt-4.1-mini)           ready
-PASS  Vision model (gpt-4.1)             ready
-PASS  Document Intelligence (OCR)         https://<resource>.cognitiveservices.azure.com/
-PASS  Web IQ                               1 result(s)
+PASS  Chat model (gpt-4.1-mini)            ready
+PASS  CU completion model (gpt-4.1)        ready
+PASS  CU embedding model (text-embedding-3-large) 3072 dimensions
+PASS  Content Understanding Layout         https://<resource>.cognitiveservices.azure.com/
+PASS  CU model defaults                    gpt-4.1->gpt-4.1, text-embedding-3-large->text-embedding-3-large
 PASS  AP database                          9 invoices loaded
-
-All required checks passed.
 ```
 
-If a row says **FAIL**, use the troubleshooting table at the end of this lab, fix `.env`, and rerun the Python setup check.
-
-**Checkpoint 1.6:** all rows PASS (Web IQ may be SKIP).
-
----
-
-## Lab 1.7: Run the offline tests and the pipeline (no Azure calls)
-
-This proves the AP business rules work before we add AI.
-
-1. Run the unit tests:
+## Lab 1.5: Offline tests and pipeline (no Azure calls)
 
 ```bash
-python -m unittest discover -s python_examples -p 'test_*.py'
+python -m unittest discover -s src/scripts -p 'test_*.py'
+python src/scripts/05_ap_verification_pipeline.py --offline
 ```
 
-Expected: all tests pass, including Thai document/data consistency and OCR bank parsing.
+| Invoice | Outcome | Why |
+|---|---|---|
+| `INV-SOS-2026-0415` | APPROVED | Everything matches |
+| `INV-TTS-2026-118` | ON HOLD | Unit price +8.7% over PO (limit 2%) |
+| `INV-BEL-7781` | ON HOLD | Billed 120 pallets, received 100 |
+| `INV-CMP-2026-0057` | ON HOLD | Bank account differs from vendor master |
 
-2. Run the capstone pipeline in offline mode. It skips OCR (uses `data/invoices/ground_truth.json`) and skips all AI calls:
+These are outcomes from the workshop's fictional Contoso fixtures and rules. They are not client policy or approved client decisions.
 
-```bash
-python python_examples/06_ap_verification_pipeline.py --offline
-```
-
-3. Check that you see these four outcomes:
-
-| Invoice | Outcome | Why | Approver |
-|---|---|---|---|
-| `INV-SOS-2026-0415` | APPROVED | Price, quantity and VAT all match | AP Manager (> THB 50,000) |
-| `INV-TTS-2026-118` | ON HOLD | Unit price +8.7% over PO, limit 2% | AP Manager |
-| `INV-BEL-7781` | ON HOLD | Billed 120 pallets, only 100 received | AP Manager |
-| `INV-CMP-2026-0057` | ON HOLD | Bank account differs from vendor master | AP Officer |
-
-**Checkpoint 1.7:** you see the same four outcomes. Setup is complete. Continue to [Lab 2: Capabilities](02_capabilities_lab.md).
-
----
+**Checkpoint 1.5:** tests pass and you see these four outcomes. Continue to [Lab 2](02_capabilities_lab.md).
 
 ## Troubleshooting
 
-| Symptom | Likely cause and fix |
+| Symptom | Fix |
 |---|---|
-| `Missing or placeholder value for FOUNDRY_ENDPOINT` | `.env` not created or still has placeholders. Run `cp .env.template .env` and edit it. |
-| `401` on chat or vision | Wrong `FOUNDRY_API_KEY`, or the key belongs to a different resource than `FOUNDRY_ENDPOINT`. |
-| `404 DeploymentNotFound` | `FOUNDRY_DEPLOYMENT_CHAT` or `FOUNDRY_DEPLOYMENT_VISION` does not match a deployment name in **Build > Models**. Names are case-sensitive. |
-| Vision check fails, chat passes | The vision deployment is a model without image support. Deploy an image-capable GPT model. |
-| Document Intelligence `404` | Endpoint is wrong. Set `FOUNDRY_DOCINTEL_ENDPOINT=https://<resource>.cognitiveservices.azure.com/`. |
-| Document Intelligence `401` | Using a separate Document Intelligence resource with a different key. Use the same Foundry resource or ask the instructor. |
-| Web IQ `401` or `403` | Wrong or inactive Web IQ key. Recopy it from webiq.microsoft.ai/profiles. |
-| `429 Too Many Requests` | Shared quota. Wait 30 to 60 seconds and try again. |
-| Python cannot find a file or module | Activate `.venv` and run the command from the repository root. |
+| `Missing or placeholder value` | Create and fill in `.env`. |
+| `401` | Key and endpoint belong to different resources. |
+| `404 DeploymentNotFound` | A `FOUNDRY_DEPLOYMENT_*` name does not match **Build > Models** (case-sensitive). |
+| Content Understanding `404` | Set `FOUNDRY_CU_ENDPOINT=https://<resource>.cognitiveservices.azure.com/`. |
+| `CU model defaults` FAIL | Rerun `02_content_understanding.py --setup`. |
+| `429` | Shared quota; wait a minute. |
+| Module or file not found | Check the selected existing Python interpreter and run from the repo root; ask the instructor if a dependency is missing. |
