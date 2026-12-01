@@ -7,29 +7,13 @@
 In Copilot Chat, choose **Plan** and use this prompt:
 
 ```text
-Build a local Thai AP review app from data/meeting_transcript.txt.
-Use the existing synthetic Contoso fixtures and repository rules.
-Create the React/Vite frontend in src/frontend/ and FastAPI backend in
-src/backend/. Include invoice review, a reviewer queue and chat.
-Show a linked fictional four-source example using
-data/four_source/invoice-INV-BEL-7702.json,
-data/four_source/tax-invoice-INV-BEL-7702.json, and the matching PO, payment
-and bank-statement entries in data/ap_database.sql. Load the SQL into an
-in-memory SQLite database and query it read-only. Display PO, invoice and tax
-invoice side by side for human review, showing customer, vendor, amounts and
-document dates where present. Explicitly show missing fields. Label PO amounts
-before VAT separately from invoice amounts including VAT. Separately show the
-recorded net payment and bank-statement debit after payment, their dates and
-their difference. Do not treat different date types or gross/net amounts as
-automatic discrepancies; do not infer missing data or invent matching rules.
-The historical example is already paid: do not submit it as a new invoice.
-Do not use the comparison or bank statement to change the verify_invoice result.
-Use CU prebuilt Layout followed by GenAI for invoice extraction, without
-configuring CU model defaults or creating custom analyzers.
-Keep AI and credentials in Python. Do not invent client rules or integrations.
+Build a local Thai AP review app based on data/requirements.txt.
+Read the complete requirements and follow the repository instructions.
 ```
 
 Check the plan respects the repository instructions, then choose **Implement Plan**.
+
+The fictional dialogue in `data/meeting_transcript.txt` provides discovery context; it is not a real meeting transcript. The requirements file adds the workshop constraints and user-provided clarifications.
 
 ## Run and explore
 
