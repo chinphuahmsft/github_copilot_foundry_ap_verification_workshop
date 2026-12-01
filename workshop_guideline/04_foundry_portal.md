@@ -44,11 +44,21 @@ Select your portal agent, open **Code > Python** and follow the sample's authent
 
 The script creates a **separate** prompt agent, `APPolicyAgent-<suffix>`. It does not update the portal agent or attach File Search.
 
+If `az` is not installed in your Debian/Ubuntu Codespace, install it with Microsoft's script. This requires internet access and `sudo`, and adds the Azure CLI package to the environment:
+
+```bash
+curl -fsSL 'https://azurecliprod.blob.core.windows.net/$root/deb_install.sh' | sudo bash
+```
+
+For other operating systems, see the [Azure CLI installation guide](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli). Check the installation with `az version`.
+
 Set a unique `AP_AGENT_SUFFIX` in `.env`. The publishing script uses Azure identity, not the API key. Unless your instructor has configured another supported Azure credential, sign in with the Azure CLI:
 
 ```bash
 az login
 ```
+
+If the browser cannot open from Codespaces, use `az login --use-device-code` and follow the displayed instructions.
 
 Then run:
 
