@@ -7,6 +7,8 @@ python-multipart>=0.0.18
 agent-framework-core>=1.26.0,<2
 agent-framework-openai>=1.18.0,<2
 agent-framework-orchestrations>=1.4.0,<2
+azure-ai-projects>=2.3.0,<3
+azure-identity>=1.18.0,<2
 # Only needed to regenerate the sample data (src/scripts/generate_sample_data.py)
 reportlab>=4.4.0,<5
 uharfbuzz>=0.39.0

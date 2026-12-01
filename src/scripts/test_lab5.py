@@ -11,6 +11,8 @@ from src.scripts.lab5_common import verify_sample
 graph = importlib.import_module("src.scripts.07_graph_workflow")
 human = importlib.import_module("src.scripts.08_human_review")
 handoff = importlib.import_module("src.scripts.09_multi_agent_handoff")
+publish = importlib.import_module("src.scripts.10_publish_policy_agent")
+visualize = importlib.import_module("src.scripts.11_visualize_workflows")
 
 SOS = "INV-SOS-2026-0415.pdf"
 TTS = "INV-TTS-2026-118.pdf"
@@ -21,6 +23,18 @@ async def fake_memo(filename, verification, feedback):
 
 
 class FixtureTests(unittest.TestCase):
+    def test_participant_agent_name_validation(self):
+        self.assertEqual(publish.agent_name("learner-12"), "APPolicyAgent-learner-12")
+        for suffix in ("", "user/name", "-user", "user--2", "x" * 41):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                publish.agent_name(suffix)
+
+    def test_visualizations_use_the_workflow_executors(self):
+        diagrams = visualize.workflow_digraphs()
+        self.assertIn("verify", diagrams["graph"])
+        self.assertIn("human_review", diagrams["human-review"])
+        self.assertIn("TriageAgent", diagrams["handoff"])
+
     def test_exact_names_only(self):
         self.assertEqual(verify_sample(TTS)["outcome"], "ON HOLD")
         for name in ("unknown.pdf", "../" + TTS, "/tmp/" + TTS, "x\\" + TTS):

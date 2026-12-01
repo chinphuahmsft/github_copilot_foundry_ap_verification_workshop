@@ -4,15 +4,26 @@ Explore an AP document-review use case with GitHub Copilot and Microsoft Foundry
 
 **Important:** this workshop's Contoso documents, database, policy and outcomes are fictional teaching fixtures. They do not represent the client's actual controls or decisions. Content Understanding, policy search, Text2SQL and the rules demo use **Python**; Lab 3 builds a **React/Vite frontend** and **Python/FastAPI backend**.
 
-## Labs
+## Bangchak agenda
 
-| Lab | Topic | Time |
+**10:00 AM-3:00 PM**, with lunch from **12:00-1:00 PM**. The three-hour lab block includes 30 minutes of breaks.
+
+| Time | Activity | Owner |
 |---|---|---|
-| [1. Setup](workshop_guideline/01_setup_lab.md) | Python environment, Node.js frontend tooling, Foundry models, keys and smoke checks | 30 min |
-| [2. Capabilities](workshop_guideline/02_capabilities_lab.md) | Content Understanding (Layout + GenAI vs field extraction), Vector Search, Text2SQL and the pipeline | 45 min |
-| [3. Build the app with Copilot](workshop_guideline/03_agentdev.md) | Build the demo; instructions, explicit `/teach`, intent-triggered review subagents | 75 min |
-| [4. Foundry portal](workshop_guideline/04_foundry_portal.md) | No-code policy agent with File Search | 30 min |
-| [5. Foundry agents + Agent Framework](workshop_guideline/05_agent_framework.md) | Runtime instructions/skills/tools; graph -> human-in-the-loop -> handoff -> selected-agent app integration | 120 min |
+| 10:00-10:15 | Introduction and overview | Kandanai |
+| 10:15-10:30 | Fabric planning | Pongsatit (Ohm) Isarankura Na Ayuthaya |
+| 10:30-11:00 | GitHub/Copilot sign-in, Foundry login and [Lab 1](workshop_guideline/01_setup_lab.md) | |
+| 11:00-11:25 | [Lab 2](workshop_guideline/02_capabilities_lab.md) | Kandanai; TAs: Chin, Ice |
+| 11:25-11:45 | [Lab 3](workshop_guideline/03_agentdev.md), part 1 | Kandanai; TAs: Chin, Ice |
+| 11:45-12:00 | Break within the lab block | |
+| 12:00-1:00 | Lunch | |
+| 1:00-1:25 | [Lab 3](workshop_guideline/03_agentdev.md), part 2 | Kandanai; TAs: Chin, Ice |
+| 1:25-1:45 | [Lab 4](workshop_guideline/04_foundry_portal.md) | Kandanai; TAs: Chin, Ice |
+| 1:45-2:15 | [Lab 5](workshop_guideline/05_agent_framework.md) | Kandanai; TAs: Chin, Ice |
+| 2:15-2:30 | Break within the lab block | |
+| 2:30-3:00 | Beyond the labs: buffer and client Q&A | |
+
+Lab 3 continues after lunch. The labs take 2.5 hours of exercises plus two 15-minute breaks, for 3 hours total. GitHub/Copilot access and the Foundry project should be provisioned before the session.
 
 Quick reference: [Foundry_tutorial.md](Foundry_tutorial.md).
 
@@ -27,10 +38,9 @@ Workshop demo:
 synthetic Contoso files --> Python tools and rules --> prepared workflow examples
 React app <--- /api/* --- FastAPI (Python) <---------- optional learner integration
 
-Lab 5 learning sequence:
-Foundry portal agent + File Search
-Prepared examples: graph -> human review -> multi-agent handoff
-Copilot exercise: local memo agent + skill/tools -> Python API -> reviewer UI
+Lab sequence:
+Lab 4: Foundry portal agent + File Search
+Lab 5: visualized graph -> human review -> multi-agent handoff
 ```
 
 ## Copilot harness: rules, workflows and delegation
@@ -39,13 +49,23 @@ Copilot exercise: local memo agent + skill/tools -> Python API -> reviewer UI
 |---|---|---|
 | `.github/copilot-instructions.md` | Repository instructions | Automatically for the workspace |
 | `.github/instructions/*.instructions.md` | File-scoped instructions | Automatically when the `applyTo` pattern matches |
-| `.github/skills/ap-acceptance-test/SKILL.md` | Repeatable workflow | Automatically when relevant or explicitly with `/ap-acceptance-test` |
-| `.github/skills/teach/SKILL.md` | Matt Pocock's teaching workflow | Explicit `/teach`, using a separate learning directory |
+| `.github/skills/teach/SKILL.md` | Matt Pocock's teaching workflow | Explicit `/teach`, using a disposable copy of this workspace |
 | `.github/agents/*.agent.md` | Custom agent profile | Select from the Chat agent picker; can also be delegated to as a subagent |
 
 Instructions are loaded by scope, not invoked with a slash command. Type `/` in Copilot Chat to find a skill. Lab 3 includes the bundled Matt Pocock `/teach` in a separate learning workspace, plus intent-based and named delegation to the bundled `code-review` and `security-review` agents. Copilot sessions use `task`; Local sessions can expose `runSubagent`. Verify the actual delegated call rather than assuming intent guarantees routing.
 
-Runtime skills in Lab 5 are explicitly registered with the agent; they are not automatically inherited from Copilot. The graph, human-review gate and handoff are prepared runnable examples; learners use Copilot for the final app-integration exercise. The sequential baseline remains separate.
+Workspace skills are discovered from this repository without `copilot skill add`. For a custom agent, select it in the Chat **Agent** dropdown, or ask the main agent to use it as a subagent. In Copilot CLI, `/agent` opens the agent selector; VS Code and CLI commands can differ.
+
+### Inspect Copilot customizations
+
+1. Open this repository in VS Code and open Copilot Chat.
+2. Click **Open Customizations** at the top right of the chat panel, or open the Command Palette (`Cmd+Shift+P` on macOS, `Ctrl+Shift+P` on Windows/Linux) and run **Chat: Open Customizations**.
+3. Select **Agents** to browse or search the available agents. The **Workspace** section includes `code-review`, `security-review` and `user-experience-standin`; **User** includes personal and extension-provided agents.
+4. Explore **Instructions**, **Skills**, **Hooks**, **Tools**, **MCP Servers** and **Plugins** in the same panel to inspect other available customizations. Categories and contents can vary by session and installed extensions.
+
+The panel shows available configurations, not proof that a particular instruction, skill or agent was used in a response. Check the chat's tool calls and activity for that session.
+
+The graph, human-review gate and handoff are prepared runnable examples. Runtime skills are explicitly registered with the local memo agent; they are not automatically inherited from Copilot.
 
 ## Repository layout
 
@@ -69,7 +89,6 @@ Use an existing Python environment. Skip package installation in an instructor-p
 ```bash
 uv pip install --python "$(command -v python3)" -r requirements.txt
 cp .env.template .env              # fill in Foundry values
-python src/scripts/02_content_understanding.py --setup   # once per Foundry resource
 python src/scripts/00_check_setup.py
 python -m unittest discover -s src/scripts -p 'test_*.py'
 python src/scripts/05_ap_verification_pipeline.py --offline

@@ -2,7 +2,7 @@
 
 Uses only the standard library. Makes no Azure calls and only reads sample data.
 
-    python .github/skills/ap-acceptance-test/check_api.py [--base-url http://127.0.0.1:8000]
+    python src/scripts/check_workshop_api.py [--base-url http://127.0.0.1:8000]
 """
 
 from __future__ import annotations

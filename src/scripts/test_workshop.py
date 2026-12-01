@@ -189,6 +189,11 @@ class PythonWorkshopTests(unittest.TestCase):
             self.assertEqual(cu.ensure_field_analyzer(self.CFG), "apInvoiceTh")
         request.assert_called_once()
 
+        with patch.object(cu, "_request", return_value=(200, {}, b'{"description":"other"}')) as request:
+            with self.assertRaisesRegex(RuntimeError, "different description"):
+                cu.ensure_field_analyzer(self.CFG)
+        request.assert_called_once()
+
     def test_cu_surfaces_failed_and_empty_analysis(self):
         cu = workshop_api._load("02_content_understanding.py", "ap_cu_errors_test")
         for response, error, message in (

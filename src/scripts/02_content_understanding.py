@@ -183,6 +183,11 @@ def ensure_field_analyzer(cfg: dict[str, str], *, recreate: bool = False) -> str
     if status == 200:
         if not recreate and json.loads(body).get("description") == ANALYZER_DESCRIPTION:
             return analyzer_id
+        if not recreate:
+            raise RuntimeError(
+                f"Analyzer {analyzer_id} already exists with a different description. "
+                "Choose a separate CU_ANALYZER_ID or ask the resource owner before recreating it."
+            )
         status, _, body = _request(url, headers=_auth(cfg), method="DELETE")
         if status >= 400:
             raise RuntimeError(f"Deleting analyzer {analyzer_id} returned HTTP {status}: {body.decode(errors='replace')}")
