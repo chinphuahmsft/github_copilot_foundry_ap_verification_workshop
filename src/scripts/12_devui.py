@@ -20,24 +20,27 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.scripts.lab5_common import MAX_REVISIONS, REPLY_HELP, draft_memo, make_memo_agent, sample_names, step_summary
+from src.scripts.lab5_common import (
+    MAX_REVISIONS, REPLY_HELP, draft_memo, make_client, make_intake_agent, make_invoice_resolver, make_memo_agent,
+    step_summary,
+)
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8080
 CHOICES = ("graph", "human", "handoff")
 DESCRIPTIONS = {
-    "graph": "ap_graph: the rules outcome picks the memo branch. Input: an invoice file name.",
-    "human": "ap_human_review: pauses for continue / revise <text> / cancel. Input: an invoice file name.",
+    "graph": "ap_graph: the rules outcome picks the memo branch. Input: a request sentence (an AI intake agent picks the sample invoice).",
+    "human": "ap_human_review: pauses for continue / revise <text> / cancel. Input: a request sentence.",
     "handoff": "ap_handoff: Triage hands off to Policy, Verifier or Data specialists. Input: a question.",
 }
-SAMPLE_INPUT = "INV-TTS-2026-118.pdf"
+SAMPLE_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย"
 SAMPLE_QUESTION = "ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?"
 
 
 def _start_help() -> str:
     return (
-        f"พิมพ์ชื่อไฟล์ใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) ให้ตรงทุกตัวอักษร เช่น {SAMPLE_INPUT} "
-        "ตัวเลือกทั้งหมด: " + ", ".join(sample_names())
+        f"พิมพ์คำขอเป็นประโยคภาษาไทย เช่น {SAMPLE_INPUT} AI จะเลือกใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) "
+        "จากเลขที่ใบแจ้งหนี้ ชื่อผู้ขาย หรือเลข PO ในประโยค แล้วกฎ Python เป็นผู้ตัดสินผลตรวจ"
     )
 
 
@@ -79,7 +82,7 @@ def install_prefill() -> bool:
             is_file = input_type is str
             return {
                 **schema,
-                "title": "ชื่อไฟล์ใบแจ้งหนี้" if is_file else "คำถาม",
+                "title": "คำขอตรวจใบแจ้งหนี้" if is_file else "คำถาม",
                 "description": _start_help() if is_file else QUESTION_HELP,
             }
         properties = schema.get("properties")
@@ -143,15 +146,17 @@ def build_entities(names: tuple[str, ...] = CHOICES) -> list:
     """Build the selected workflows. Needs the Foundry values in .env (memo agent, specialists)."""
     entities = []
     if "graph" in names or "human" in names:
-        agent = make_memo_agent()
+        client = make_client()
+        agent = make_memo_agent(client)
+        resolve = make_invoice_resolver(make_intake_agent(client))
 
         async def writer(filename, verification, feedback):
             return await draft_memo(agent, filename, verification, feedback)
 
     if "graph" in names:
-        entities.append(importlib.import_module("src.scripts.07_graph_workflow").build_graph(writer, readable=True))
+        entities.append(importlib.import_module("src.scripts.07_graph_workflow").build_graph(writer, readable=True, resolve=resolve))
     if "human" in names:
-        entities.append(importlib.import_module("src.scripts.08_human_review").build_review(writer, readable=True))
+        entities.append(importlib.import_module("src.scripts.08_human_review").build_review(writer, readable=True, resolve=resolve))
     if "handoff" in names:
         entities.append(importlib.import_module("src.scripts.09_multi_agent_handoff").build_handoff())
     return entities
@@ -169,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     print("DevUI entities:")
     for name in names:
         print(f"  - {DESCRIPTIONS[name]}")
-    print(f"Run forms explain the input, e.g. {SAMPLE_INPUT} (graph, human) or a sample question (handoff); results are shown as Thai text.")
+    print(f"Run forms explain the input, e.g. {SAMPLE_INPUT!r} (graph, human) or a sample question (handoff); results are shown as Thai text.")
     if args.list:
         return 0
 

@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from agent_framework.openai import OpenAIChatClient
 
 from src.scripts.lab5_common import (
-    draft_memo, flow_text, offline_client, offline_memo_writer, readable_output, readable_review, step_summary,
+    InvoicePick, draft_memo, flow_text, make_invoice_resolver, offline_client, offline_memo_writer, readable_output, readable_review, step_summary,
     verify_sample,
 )
 
@@ -106,6 +106,37 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"outcome": "APPROVED"', printed)
 
 
+class IntakeTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def agent_picking(filename):
+        agent = MagicMock()
+        agent.run = AsyncMock(return_value=SimpleNamespace(value=InvoicePick(filename=filename)))
+        return agent
+
+    async def test_exact_file_name_skips_the_model(self):
+        agent = self.agent_picking(SOS)
+        self.assertEqual(await make_invoice_resolver(agent)(f" {TTS} "), TTS)
+        agent.run.assert_not_called()
+
+    async def test_sentence_is_resolved_by_the_model_but_only_to_a_known_sample(self):
+        sentence = "ช่วยตรวจใบแจ้งหนี้ของไทยเทคโซลูชันส์หน่อย"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(await make_invoice_resolver(self.agent_picking(TTS))(sentence), TTS)
+        for bad in (None, "../data/secret.pdf", "INV-NOPE.pdf"):
+            with self.subTest(pick=bad), self.assertRaisesRegex(ValueError, "ไม่พบใบแจ้งหนี้"):
+                await make_invoice_resolver(self.agent_picking(bad))(sentence)
+
+    async def test_workflows_run_the_rules_on_the_resolved_file_not_the_sentence(self):
+        async def resolve(_request):
+            return TTS
+
+        with redirect_stdout(io.StringIO()):
+            output = (await graph.build_graph(fake_memo, resolve=resolve).run("ตรวจใบแจ้งหนี้ไทยเทค")).get_outputs()[0]
+            events = await human.build_review(fake_memo, resolve=resolve).run("ตรวจใบแจ้งหนี้ไทยเทค")
+        self.assertEqual(output["verification"]["outcome"], "ON HOLD")
+        self.assertEqual(events.get_request_info_events()[0].data.filename, TTS)
+
+
 class ReadableTests(unittest.IsolatedAsyncioTestCase):
     def test_text_keeps_the_rules_outcome_and_lists_the_exceptions(self):
         verification = verify_sample(TTS)
@@ -155,8 +186,7 @@ class DevUiTests(unittest.TestCase):
         scope = {"__name__": "agent_framework_devui._server", "schema": _utils.generate_input_schema}
         exec("def info(kind):\n    return schema(kind)", scope)
         start = scope["info"](str)
-        self.assertIn(TTS, start["description"])
-        self.assertIn(SOS, start["description"])
+        self.assertIn(devui.SAMPLE_INPUT, start["description"])
         self.assertNotIn("default", start)  # a default would make DevUI run the form without showing it
         scope["__name__"] = "agent_framework_devui._executor"
         reply = eval("schema(str)", {"__name__": "agent_framework_devui._executor", "schema": _utils.generate_input_schema})

@@ -49,15 +49,17 @@ python src/scripts/12_devui.py --list     # show the entities; no server and no 
 
 Open `http://127.0.0.1:8080`. The server binds to `127.0.0.1` only. The launcher prints a new bearer token in the terminal each run (`DevUI token ...`); paste it into the UI if asked and never share it. To reuse one token, set `DEVUI_AUTH_TOKEN` in your shell, not in frontend code. Do not expose the port. The memo and specialist agents need the Foundry values in `.env`.
 
-Choose an entity in the UI and click **Run Workflow**. A form opens asking for the input; its help text gives an example and, for the graph and human-review workflows, lists the valid file names. Type the input from the table below (copy it exactly). For `ap_human_review` the run then pauses and shows a "Workflow needs your input" box: its `response` field starts as `continue`; replace it with `revise <text>` or `cancel` and click **Submit Response**:
+Choose an entity in the UI and click **Run Workflow**. A form opens asking for the input; its help text gives an example. For `ap_graph` and `ap_human_review` write a **request sentence in Thai**, not a file name: an AI intake agent reads the sentence, looks up the sample invoice list (invoice number, vendor, PO) and picks the file. Python checks the pick against the sample list, so the model cannot choose anything else, and the rules outcome still comes only from `verify_invoice`. If the sentence does not identify an invoice, the run stops with the list of samples. An exact file name still works and skips the model. For `ap_human_review` the run then pauses and shows a "Workflow needs your input" box: its `response` field starts as `continue`; replace it with `revise <text>` or `cancel` and click **Submit Response**:
 
 | Entity | Input | What to observe |
 |---|---|---|
-| `ap_graph` | `INV-TTS-2026-118.pdf` | `verify` runs, then the conditional edge to `exception_memo`; outcome stays **ON HOLD** |
-| `ap_human_review` | `INV-TTS-2026-118.pdf` | the run pauses for a reviewer; answer `revise <text>`, then `continue` or `cancel` |
+| `ap_graph` | `ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย` | the intake step picks `INV-TTS-2026-118.pdf`, `verify` runs, then the conditional edge to `exception_memo`; outcome stays **ON HOLD** |
+| `ap_human_review` | `ขอตรวจใบแจ้งหนี้ INV-TTS-2026-118 ก่อนจ่ายเงิน` | the run pauses for a reviewer; answer `revise <text>`, then `continue` or `cancel` |
 | `ap_handoff` | `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` | Triage hands off to a specialist; routing is model-selected and may vary |
 
-Under DevUI the graph and review steps show short Thai fields and plain-text results instead of nested JSON, and the start form lists the valid sample file names (an unknown name is rejected with the valid list). The data and outcome codes are the same as the console scripts. DevUI shows workflow events, not proof of correct answers. The rules outcome still comes only from `verify_invoice`.
+Try other sentences too, such as naming a vendor (`เชียงใหม่ผลิตภัณฑ์กระดาษ`) or a PO number, or a vague one (`ตรวจใบแจ้งหนี้ให้หน่อย`) to see the request refused. Which file the model picks comes from the sentence and may vary; treat it as unproven until you check the file name shown in the first step.
+
+Under DevUI the graph and review steps show short Thai fields and plain-text results instead of nested JSON, and the start form explains the request sentence (an unclear request is rejected with the valid sample list). The data and outcome codes are the same as the console scripts. DevUI shows workflow events, not proof of correct answers. The rules outcome still comes only from `verify_invoice`.
 
 ## 5.3 Put your own agent script in (10 minutes)
 

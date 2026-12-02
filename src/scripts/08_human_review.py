@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, WorkflowEvent, handler, response_handler
 
 from src.scripts.lab5_common import (
-    MAX_REVISIONS, add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, readable_output,
+    InvoiceResolver, MAX_REVISIONS, add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, readable_output,
     readable_review, verify_sample,
 )
 
@@ -36,10 +36,11 @@ FLOW_NOTES = (
 
 
 class HumanReview(Executor):
-    def __init__(self, write_memo: MemoWriter, readable: bool = False) -> None:
+    def __init__(self, write_memo: MemoWriter, readable: bool = False, resolve: InvoiceResolver | None = None) -> None:
         super().__init__(id="human_review")
         self.write_memo = write_memo
         self.readable = readable
+        self.resolve = resolve
 
     def show(self, output: dict) -> Any:
         return readable_output(output) if self.readable else output
@@ -52,7 +53,8 @@ class HumanReview(Executor):
         await ctx.request_info(request_data=request, response_type=str)
 
     @handler
-    async def start(self, filename: str, ctx: WorkflowContext[Never, dict]) -> None:
+    async def start(self, request: str, ctx: WorkflowContext[Never, dict]) -> None:
+        filename = await self.resolve(request) if self.resolve else request
         verification = verify_sample(filename)
         memo = await self.write_memo(filename, verification, "")
         await self.pause(ReviewRequest(filename, verification, memo), ctx)
@@ -76,9 +78,10 @@ class HumanReview(Executor):
             await self.pause(request, ctx)
 
 
-def build_review(write_memo: MemoWriter, readable: bool = False):
+def build_review(write_memo: MemoWriter, readable: bool = False, resolve: InvoiceResolver | None = None):
     return WorkflowBuilder(
-        name="ap_human_review", description="Memo draft that pauses for a reviewer", start_executor=HumanReview(write_memo, readable)
+        name="ap_human_review", description="Memo draft that pauses for a reviewer",
+        start_executor=HumanReview(write_memo, readable, resolve),
     ).build()
 
 

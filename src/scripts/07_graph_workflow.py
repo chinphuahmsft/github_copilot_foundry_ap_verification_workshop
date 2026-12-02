@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from agent_framework import WorkflowBuilder, WorkflowContext, executor
 
 from src.scripts.lab5_common import (
-    add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, readable_output, verify_sample,
+    InvoiceResolver, add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, readable_output, verify_sample,
 )
 
 
@@ -28,12 +28,16 @@ class VerifiedInvoice:
 MemoWriter = Callable[[str, dict[str, Any], str], Awaitable[str]]
 
 
-def build_graph(write_memo: MemoWriter, readable: bool = False):
-    """readable=True yields plain Thai text instead of a dict (for DevUI); the data is the same."""
+def build_graph(write_memo: MemoWriter, readable: bool = False, resolve: InvoiceResolver | None = None):
+    """readable=True yields plain Thai text instead of a dict (for DevUI); the data is the same.
+
+    With resolve, the start input may be a sentence: the resolver (an AI intake agent) picks the sample
+    file; the rules outcome still comes only from verify_sample."""
     show = readable_output if readable else (lambda output: output)
 
     @executor(id="verify")
-    async def verify(filename: str, ctx: WorkflowContext[VerifiedInvoice]) -> None:
+    async def verify(request: str, ctx: WorkflowContext[VerifiedInvoice]) -> None:
+        filename = await resolve(request) if resolve else request
         result = verify_sample(filename)
         print(f"[verify] {filename}: {result['outcome']}")
         await ctx.send_message(VerifiedInvoice(filename, result))
