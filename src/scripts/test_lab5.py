@@ -17,6 +17,7 @@ human = importlib.import_module("src.scripts.08_human_review")
 handoff = importlib.import_module("src.scripts.09_multi_agent_handoff")
 publish = importlib.import_module("src.scripts.10_publish_policy_agent")
 visualize = importlib.import_module("src.scripts.11_visualize_workflows")
+devui = importlib.import_module("src.scripts.12_devui")
 
 SOS = "INV-SOS-2026-0415.pdf"
 TTS = "INV-TTS-2026-118.pdf"
@@ -100,6 +101,61 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         printed = output.getvalue()
         self.assertLess(printed.index("▼"), printed.index("[verify] INV"))
         self.assertIn('"outcome": "APPROVED"', printed)
+
+
+class DevUiTests(unittest.TestCase):
+    def test_list_shows_all_three_entities_without_azure_or_a_server(self):
+        with patch.object(devui, "build_entities", side_effect=AssertionError("built")), \
+                redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(devui.main(["--list"]), 0)
+        for name in ("ap_graph", "ap_human_review", "ap_handoff"):
+            self.assertIn(name, output.getvalue())
+
+    def test_entities_are_the_prepared_workflows_with_readable_names(self):
+        client = OpenAIChatClient(model="test", azure_endpoint="https://example.openai.azure.com", api_key="test")
+        with patch.object(devui, "make_memo_agent", return_value=object()), \
+                patch.object(handoff, "make_client", return_value=client):
+            built = devui.build_entities()
+        self.assertEqual([workflow.name for workflow in built], ["ap_graph", "ap_human_review", "ap_handoff"])
+        with patch.object(devui, "make_memo_agent", return_value=object()):
+            self.assertEqual(len(devui.build_entities(("graph",))), 1)
+
+    def test_prefill_sets_defaults_only_for_the_start_form(self):
+        from agent_framework_devui import _utils
+
+        original = _utils.generate_input_schema
+        self.addCleanup(setattr, _utils, "generate_input_schema", original)
+        self.assertTrue(devui.install_prefill())
+        self.assertTrue(devui.install_prefill())  # idempotent
+        server_globals = {"__name__": "agent_framework_devui._server", "schema": _utils.generate_input_schema}
+        exec("def info(kind):\n    return schema(kind)", server_globals)
+        self.assertEqual(server_globals["info"](str)["default"], devui.SAMPLE_INPUT)
+        message = server_globals["info"](_utils.Message) if hasattr(_utils, "Message") else None
+        if message:
+            self.assertEqual(message["properties"]["contents"]["default"], devui.SAMPLE_QUESTION)
+        # The reviewer's reply (requested outside the server module) is not prefilled.
+        self.assertNotIn("default", _utils.generate_input_schema(str))
+
+    def test_serves_on_localhost_only_and_explains_a_missing_package(self):
+        served = MagicMock()
+        fake = SimpleNamespace(serve=served)
+        with patch.object(devui, "build_entities", return_value=["workflow"]), \
+                patch.dict("sys.modules", {"agent_framework.devui": fake}), \
+                patch.dict(os.environ, {"DEVUI_AUTH_TOKEN": ""}), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(devui.main(["graph", "--port", "9001"]), 0)
+        kwargs = served.call_args.kwargs
+        self.assertEqual((kwargs["host"], kwargs["port"], kwargs["entities"]), ("127.0.0.1", 9001, ["workflow"]))
+        self.assertGreaterEqual(len(kwargs["auth_token"]), 32)
+        self.assertIn(kwargs["auth_token"], output.getvalue())
+        with patch.object(devui, "build_entities", return_value=[]), \
+                patch.dict("sys.modules", {"agent_framework.devui": fake}), \
+                patch.dict(os.environ, {"DEVUI_AUTH_TOKEN": "my-own-token"}), redirect_stdout(io.StringIO()):
+            devui.main(["graph"])
+        self.assertEqual(served.call_args.kwargs["auth_token"], "my-own-token")
+        with patch.dict("sys.modules", {"agent_framework.devui": None}), \
+                redirect_stdout(io.StringIO()), patch("sys.stderr", new_callable=io.StringIO) as error:
+            self.assertEqual(devui.main(["graph"]), 1)
+        self.assertIn("uv pip install", error.getvalue())
 
 
 class PublishTests(unittest.TestCase):

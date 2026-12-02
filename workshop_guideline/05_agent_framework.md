@@ -1,6 +1,6 @@
 # Lab 5: Agent Framework workflows
 
-**Goal:** run Agent Framework scripts first, see the flow each one builds, then optionally view them in the Lab 3 app. The scripts see graph routing, human review and multi-agent handoff. **Time: 30 minutes.**
+**Goal:** run Agent Framework scripts first, see the flow each one builds, open them in DevUI, then optionally view them in the Lab 3 app. The scripts show graph routing, human review and multi-agent handoff. **Time: 40 minutes.**
 
 Use the Lab 3 app on a trusted local machine. The examples use fictional data. Only `verify_invoice` decides APPROVED, ON HOLD or REJECTED; AI drafts cannot approve, pay or write to the AP database.
 
@@ -31,7 +31,35 @@ Things to notice:
 - The drawing shows only edges to the next layer; other edges (such as back to Triage) are listed under it.
 - The handoff flow is the structure the framework builds for the participants. Which specialist actually answers is chosen by the model and may vary. Treat AI text as unproven until you inspect the events or a trace.
 
-## 5.2 Put your own agent script in (10 minutes)
+## 5.2 Open the workflows in DevUI (10 minutes)
+
+[Agent Framework DevUI](https://github.com/microsoft/agent-framework/tree/main/python/packages/devui) is a developer sample UI that runs a workflow from a browser and shows its graph and events. It is not for production. Install the declared dependency into your existing Python environment with `uv` (never `pip`; DevUI is a pre-release package):
+
+```bash
+uv pip install --python "$(which python)" -r requirements.txt
+```
+
+Start one DevUI with all three workflows, or only the one you want:
+
+```bash
+python src/scripts/12_devui.py            # graph, human review and handoff
+python src/scripts/12_devui.py graph      # or: human, handoff
+python src/scripts/12_devui.py --list     # show the entities; no server and no Azure call
+```
+
+Open `http://127.0.0.1:8080`. The server binds to `127.0.0.1` only. The launcher prints a new bearer token in the terminal each run (`DevUI token ...`); paste it into the UI if asked and never share it. To reuse one token, set `DEVUI_AUTH_TOKEN` in your shell, not in frontend code. Do not expose the port. The memo and specialist agents need the Foundry values in `.env`.
+
+Choose an entity in the UI. The run form is prefilled with the sample input below (`INV-TTS-2026-118.pdf`, or the bank-account question for handoff); edit it to try something else. For `ap_human_review` the reviewer's reply field stays empty:
+
+| Entity | Input | What to observe |
+|---|---|---|
+| `ap_graph` | `INV-TTS-2026-118.pdf` | `verify` runs, then the conditional edge to `exception_memo`; outcome stays **ON HOLD** |
+| `ap_human_review` | `INV-TTS-2026-118.pdf` | the run pauses for a reviewer; answer `revise <text>`, then `continue` or `cancel` |
+| `ap_handoff` | `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` | Triage hands off to a specialist; routing is model-selected and may vary |
+
+DevUI shows workflow events, not proof of correct answers. The rules outcome still comes only from `verify_invoice`.
+
+## 5.3 Put your own agent script in (10 minutes)
 
 Create a script in `src/scripts/` for any agent type: a single agent, a sequential or graph workflow, or a handoff. For anything that is a workflow, call the shared helper so it prints its flow the same way:
 
@@ -44,7 +72,7 @@ print_flow(workflow, "ascii", notes=("Explain pauses or model-chosen routing her
 
 `add_flow_args(parser)` adds the same `--flow` and `--flow-only` options. Keep new scripts read-only: use `verify_sample` or `run_three_way_match` for any outcome, never write to the AP database, approve or pay, and use fictional data only. Give a model-driven agent no tool that does more than it needs.
 
-## 5.3 Compare the workflows (8 minutes)
+## 5.4 Compare the workflows (8 minutes)
 
 | Workflow | What controls the next step? |
 |---|---|
@@ -63,7 +91,7 @@ The optional static diagrams in `images/` can be regenerated with `python -m src
 
 **Checkpoint:** identify which workflow determines the route, which pauses for a person and which delegates to a specialist, using the flow printed by each script.
 
-## 5.4 Optional: view the workflows in the Lab 3 app
+## 5.5 Optional: view the workflows in the Lab 3 app
 
 Do this after the scripts. If the Lab 3 app does not yet have a workflow panel, ask Copilot to add one:
 

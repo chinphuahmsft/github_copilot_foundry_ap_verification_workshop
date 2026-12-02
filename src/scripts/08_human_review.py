@@ -67,7 +67,9 @@ class HumanReview(Executor):
 
 
 def build_review(write_memo: MemoWriter):
-    return WorkflowBuilder(start_executor=HumanReview(write_memo)).build()
+    return WorkflowBuilder(
+        name="ap_human_review", description="Memo draft that pauses for a reviewer", start_executor=HumanReview(write_memo)
+    ).build()
 
 
 async def main(filename: str, flow: str = "ascii", flow_only: bool = False) -> None:

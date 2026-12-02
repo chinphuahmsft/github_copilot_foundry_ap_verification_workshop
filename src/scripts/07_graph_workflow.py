@@ -48,7 +48,7 @@ def build_graph(write_memo: MemoWriter):
         await ctx.yield_output({"verification": item.verification, "memo": memo})
 
     return (
-        WorkflowBuilder(start_executor=verify)
+        WorkflowBuilder(name="ap_graph", description="Rules outcome routes to a memo step", start_executor=verify)
         .add_edge(verify, approved, condition=lambda item: item.verification["outcome"] == "APPROVED")
         .add_edge(verify, exception, condition=lambda item: item.verification["outcome"] in {"ON HOLD", "REJECTED"})
         .build()
