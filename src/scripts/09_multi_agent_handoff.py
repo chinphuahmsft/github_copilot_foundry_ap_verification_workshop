@@ -22,14 +22,38 @@ SPECIALISTS = {"PolicyAgent", "VerifierAgent", "DataAgent"}
 
 
 def answered_by_specialist(conversation) -> bool:
-    """True once a specialist has written an answer, so the run can end without asking the user again."""
-    last = conversation[-1] if conversation else None
-    return bool(last and last.role == "assistant" and last.author_name in SPECIALISTS and (last.text or "").strip())
+    """True once a specialist has answered the latest user question, so the run can end without asking the
+    user again. Only messages after the last user message count: DevUI reuses one workflow for every run,
+    so answers to earlier questions stay in the conversation."""
+    start = max((i for i, message in enumerate(conversation) if message.role == "user"), default=-1) + 1
+    return any(
+        message.role == "assistant" and message.author_name in SPECIALISTS and (message.text or "").strip()
+        for message in conversation[start:]
+    )
+
+
+def start_fresh_on_each_question(workflow) -> None:
+    """Make every new question start a clean conversation on the same workflow object.
+
+    DevUI keeps one workflow for all runs, but a handoff workflow remembers its conversation and only shows
+    the first user message to every agent, so a second question would never reach the specialist."""
+    run = workflow.run
+
+    def fresh_run(message=None, *args, **kwargs):
+        if message is not None and not kwargs.get("responses") and not kwargs.get("checkpoint_id"):
+            for executor in workflow.executors.values():
+                if hasattr(executor, "_full_conversation"):
+                    executor._cache.clear()
+                    executor._full_conversation = []
+                    executor._session = executor._agent.create_session()
+        return run(message, *args, **kwargs)
+
+    workflow.run = fresh_run
 
 
 def build_handoff(client=None, single_answer: bool = False):
     """single_answer=True ends the run after the first specialist answer (no pause for a follow-up question;
-    used by DevUI). The default keeps the conversation open for follow-ups."""
+    used by DevUI, one clean conversation per question). The default keeps the conversation open for follow-ups."""
     client = client or make_client()
     common = (
         "ตอบภาษาไทยโดยใช้ข้อมูล Contoso ตัวอย่างเท่านั้น ห้ามอนุมัติหรือจ่ายเงิน "
@@ -56,7 +80,8 @@ def build_handoff(client=None, single_answer: bool = False):
         name="VerifierAgent",
         require_per_service_call_history_persistence=True,
         description="อธิบายผลตรวจใบแจ้งหนี้ตัวอย่างจากกฎที่กำหนด",
-        instructions=common + " เรียก run_three_way_match สำหรับชื่อไฟล์ตัวอย่างและรายงาน outcome ตามเครื่องมือ",
+        instructions=common + " เรียก run_three_way_match สำหรับชื่อไฟล์ตัวอย่างและรายงาน outcome ตามเครื่องมือ "
+        "ถ้าผู้ใช้ให้เลขที่ใบแจ้งหนี้โดยไม่มีนามสกุล ให้ลองใช้ชื่อไฟล์เป็นเลขที่นั้นตามด้วย .pdf",
         tools=[read_invoice, run_three_way_match],
     )
     data = client.as_agent(
@@ -73,7 +98,7 @@ def build_handoff(client=None, single_answer: bool = False):
         ),
         tools=[get_database_schema, query_ap_database],
     )
-    return (
+    workflow = (
         HandoffBuilder(name="ap_handoff", participants=[triage, policy, verifier, data])
         .with_start_agent(triage)
         .add_handoff(triage, [policy])
@@ -88,6 +113,9 @@ def build_handoff(client=None, single_answer: bool = False):
         )
         .build()
     )
+    if single_answer:
+        start_fresh_on_each_question(workflow)
+    return workflow
 
 
 async def main(question: str, flow: str = "ascii", flow_only: bool = False) -> None:

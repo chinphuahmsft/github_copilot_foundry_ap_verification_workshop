@@ -186,8 +186,29 @@ class HandoffReadableTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(done([msg("user", None, "q"), msg("assistant", "TriageAgent", "")]))
         self.assertFalse(done([msg("assistant", "DataAgent", "  ")]))
         self.assertTrue(done([msg("user", None, "q"), msg("assistant", "PolicyAgent", "คำตอบ")]))
-        entity = devui.build_entities.__globals__["importlib"].import_module("src.scripts.09_multi_agent_handoff")
-        self.assertIsNotNone(entity.build_handoff(offline_client(), single_answer=True))
+        # An answer to an earlier question must not end the run for the next question.
+        self.assertFalse(done([msg("user", None, "q1"), msg("assistant", "PolicyAgent", "a1"), msg("user", None, "q2")]))
+
+    def test_devui_handoff_forgets_the_previous_question_before_a_new_one(self):
+        from agent_framework import Workflow
+
+        with patch.object(Workflow, "run", return_value="ran") as run:
+            workflow = handoff.build_handoff(offline_client(), single_answer=True)
+        agents = [e for e in workflow.executors.values() if hasattr(e, "_full_conversation")]
+        self.assertEqual(len(agents), 4)
+
+        def remember():
+            for executor in agents:
+                executor._full_conversation = ["old"]
+                executor._cache.append("old")
+
+        remember()
+        workflow.run("คำถามใหม่")
+        self.assertTrue(all(not e._full_conversation and not e._cache for e in agents))
+        remember()
+        workflow.run(responses={"id": "answer"})  # answering a pending request keeps the conversation
+        self.assertTrue(all(e._full_conversation == ["old"] for e in agents))
+        self.assertEqual(run.call_count, 2)
 
 
 class ReadableTests(unittest.IsolatedAsyncioTestCase):
