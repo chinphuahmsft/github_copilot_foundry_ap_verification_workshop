@@ -33,14 +33,17 @@ DESCRIPTIONS = {
     "human": "ap_human_review: pauses for continue / revise <text> / cancel. Input: a request sentence.",
     "handoff": "ap_handoff: Triage hands off to Policy, Verifier or Data specialists. Input: a question.",
 }
-SAMPLE_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย"
+SAMPLE_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย"  # ON HOLD -> exception_memo
+APPROVED_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท สยามเครื่องใช้สำนักงาน ว่าพร้อมจ่ายไหม"  # APPROVED -> approved_memo
 SAMPLE_QUESTION = "ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?"
 
 
 def _start_help() -> str:
     return (
-        f"พิมพ์คำขอเป็นประโยคภาษาไทย เช่น {SAMPLE_INPUT} AI จะเลือกใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) "
-        "จากเลขที่ใบแจ้งหนี้ ชื่อผู้ขาย หรือเลข PO ในประโยค แล้วกฎ Python เป็นผู้ตัดสินผลตรวจ"
+        "พิมพ์คำขอเป็นประโยคภาษาไทย AI จะเลือกใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) "
+        "จากเลขที่ใบแจ้งหนี้ ชื่อผู้ขาย หรือเลข PO ในประโยค แล้วกฎ Python เป็นผู้ตัดสินผลตรวจ "
+        f"ตัวอย่าง 1 (ไป exception_memo, ON HOLD): {SAMPLE_INPUT} "
+        f"ตัวอย่าง 2 (ไป approved_memo, APPROVED): {APPROVED_INPUT}"
     )
 
 
@@ -174,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     print("DevUI entities:")
     for name in names:
         print(f"  - {DESCRIPTIONS[name]}")
-    print(f"Run forms explain the input, e.g. {SAMPLE_INPUT!r} (graph, human) or a sample question (handoff); results are shown as Thai text.")
+    print(f"Run forms explain the input, e.g. {SAMPLE_INPUT!r} or {APPROVED_INPUT!r} (graph, human) or a sample question (handoff); results are shown as Thai text.")
     if args.list:
         return 0
 

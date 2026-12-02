@@ -53,11 +53,12 @@ Choose an entity in the UI and click **Run Workflow**. A form opens asking for t
 
 | Entity | Input | What to observe |
 |---|---|---|
-| `ap_graph` | `ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย` | the intake step picks `INV-TTS-2026-118.pdf`, `verify` runs, then the conditional edge to `exception_memo`; outcome stays **ON HOLD** |
+| `ap_graph` (1) | `ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย` | the intake step picks `INV-TTS-2026-118.pdf`, `verify` runs, then the conditional edge to `exception_memo`; outcome stays **ON HOLD** |
+| `ap_graph` (2) | `ช่วยตรวจใบแจ้งหนี้ของบริษัท สยามเครื่องใช้สำนักงาน ว่าพร้อมจ่ายไหม` | the intake step picks `INV-SOS-2026-0415.pdf`, `verify` runs, then the conditional edge to `approved_memo`; outcome **APPROVED** |
 | `ap_human_review` | `ขอตรวจใบแจ้งหนี้ INV-TTS-2026-118 ก่อนจ่ายเงิน` | the run pauses for a reviewer; answer `revise <text>`, then `continue` or `cancel` |
 | `ap_handoff` | `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` | Triage hands off to a specialist; routing is model-selected and may vary |
 
-Try other sentences too, such as naming a vendor (`เชียงใหม่ผลิตภัณฑ์กระดาษ`) or a PO number, or a vague one (`ตรวจใบแจ้งหนี้ให้หน่อย`) to see the request refused. Which file the model picks comes from the sentence and may vary; treat it as unproven until you check the file name shown in the first step.
+Run both `ap_graph` sentences and compare the branch each one takes: the rules outcome, not the model, decides it. Try other sentences too, such as naming a vendor (`เชียงใหม่ผลิตภัณฑ์กระดาษ`) or a PO number, or a vague one (`ตรวจใบแจ้งหนี้ให้หน่อย`) to see the request refused. Which file the model picks comes from the sentence and may vary; treat it as unproven until you check the file name shown in the first step.
 
 Under DevUI the graph and review steps show short Thai fields and plain-text results instead of nested JSON, and the start form explains the request sentence (an unclear request is rejected with the valid sample list). The data and outcome codes are the same as the console scripts. DevUI shows workflow events, not proof of correct answers. The rules outcome still comes only from `verify_invoice`.
 

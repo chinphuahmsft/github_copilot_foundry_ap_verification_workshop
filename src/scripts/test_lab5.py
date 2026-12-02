@@ -187,6 +187,7 @@ class DevUiTests(unittest.TestCase):
         exec("def info(kind):\n    return schema(kind)", scope)
         start = scope["info"](str)
         self.assertIn(devui.SAMPLE_INPUT, start["description"])
+        self.assertIn(devui.APPROVED_INPUT, start["description"])
         self.assertNotIn("default", start)  # a default would make DevUI run the form without showing it
         scope["__name__"] = "agent_framework_devui._executor"
         reply = eval("schema(str)", {"__name__": "agent_framework_devui._executor", "schema": _utils.generate_input_schema})
