@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.scripts.lab5_common import make_memo_agent, draft_memo
+from src.scripts.lab5_common import MAX_REVISIONS, REPLY_HELP, draft_memo, make_memo_agent, sample_names, step_summary
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8080
@@ -34,12 +34,24 @@ SAMPLE_INPUT = "INV-TTS-2026-118.pdf"
 SAMPLE_QUESTION = "ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?"
 
 
-def install_prefill() -> bool:
-    """Prefill the DevUI run form: a file name for the graph and review workflows, a question for handoff.
+def _start_help() -> str:
+    return "ชื่อไฟล์ใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) พิมพ์ให้ตรงทุกตัวอักษร ตัวเลือก: " + ", ".join(sample_names())
 
-    DevUI has no setting for example inputs, but its form uses a "default" in the input schema. The default is
-    added only when DevUI builds the start-input schema of a workflow (not the reviewer's reply field).
-    Returns False, and prefill stays off, if the installed DevUI is organised differently.
+
+QUESTION_HELP = "คำถามเป็นภาษาไทยเกี่ยวกับนโยบายการจ่าย ผลตรวจใบแจ้งหนี้ หรือข้อมูลการจ่ายเงินของข้อมูลตัวอย่าง"
+REPLY_FIELD = {
+    "title": "คำตอบของผู้ตรวจทาน",
+    "description": REPLY_HELP + " (ตัวอย่าง: revise เพิ่มคำอธิบายเรื่องราคา)",
+}
+
+
+def install_prefill() -> bool:
+    """Make DevUI's input forms clear: prefilled examples, field help and only the fields that matter.
+
+    DevUI has no setting for these, but its forms are built from a JSON schema that it creates in
+    generate_input_schema; the extra keys are added only for the start form (called from the server)
+    and for the reviewer's reply (called from the executor). Returns False, and the forms stay as DevUI
+    makes them, if the installed DevUI is organised differently.
     """
     try:
         from agent_framework_devui import _utils
@@ -49,25 +61,76 @@ def install_prefill() -> bool:
     if original is None or getattr(original, "_lab5_prefill", False):
         return original is not None
 
-    def with_default(input_type):
+    def with_help(input_type):
         schema = original(input_type)
         caller = sys._getframe(1).f_globals.get("__name__", "")
+        if caller.endswith("_executor") and schema.get("type") == "string":
+            return {**schema, **REPLY_FIELD}
         if not caller.endswith("_server"):
             return schema
         if schema.get("type") == "string" and "default" not in schema:
-            return {**schema, "default": SAMPLE_INPUT if input_type is str else SAMPLE_QUESTION}
+            is_file = input_type is str
+            return {
+                **schema,
+                "default": SAMPLE_INPUT if is_file else SAMPLE_QUESTION,
+                "title": "ชื่อไฟล์ใบแจ้งหนี้" if is_file else "คำถาม",
+                "description": _start_help() if is_file else QUESTION_HELP,
+            }
         properties = schema.get("properties")
         if schema.get("type") == "object" and isinstance(properties, dict) and {"role", "contents"} <= set(properties):
-            defaults = {"role": "user", "contents": SAMPLE_QUESTION}
-            properties = {
-                key: {**value, "default": defaults[key]} if key in defaults else value
-                for key, value in properties.items()
+            return {
+                **schema,
+                "properties": {
+                    "role": {**properties["role"], "default": "user", "description": "ใช้ user"},
+                    "contents": {**properties["contents"], "default": SAMPLE_QUESTION, "title": "คำถาม",
+                                 "description": QUESTION_HELP},
+                },
+                "required": ["role", "contents"],
             }
-            return {**schema, "properties": properties}
         return schema
 
-    with_default._lab5_prefill = True
-    _utils.generate_input_schema = with_default
+    with_help._lab5_prefill = True
+    _utils.generate_input_schema = with_help
+    return True
+
+
+def install_readable() -> bool:
+    """Show the intermediate step data and the reviewer's request as short Thai fields, not nested JSON.
+
+    Only the two workshop dataclasses are replaced (matched by name); everything else uses DevUI's own
+    serializer. Returns False if the installed DevUI is organised differently.
+    """
+    try:
+        from agent_framework_devui._mapper import MessageMapper
+    except ImportError:
+        return False
+    if getattr(MessageMapper._serialize_value, "_lab5_readable", False):
+        return True
+    value_original = MessageMapper._serialize_value
+    request_original = MessageMapper._serialize_request_data
+
+    def summary(value):
+        kind = type(value).__name__
+        if kind == "VerifiedInvoice" and type(value).__module__.endswith("07_graph_workflow"):
+            return step_summary(value.filename, value.verification)
+        if kind == "ReviewRequest" and type(value).__module__.endswith("08_human_review"):
+            return {
+                **step_summary(value.filename, value.verification),
+                "บันทึกจาก AI (ฉบับร่าง)": value.memo,
+                "แก้ไขแล้ว": f"{value.revisions} จาก {MAX_REVISIONS} ครั้ง",
+                "ตอบได้ด้วย": REPLY_HELP,
+            }
+        return None
+
+    def serialize_value(self, value):
+        return summary(value) or value_original(self, value)
+
+    def serialize_request(self, request_data):
+        return summary(request_data) or request_original(self, request_data)
+
+    serialize_value._lab5_readable = True
+    MessageMapper._serialize_value = serialize_value
+    MessageMapper._serialize_request_data = serialize_request
     return True
 
 
@@ -81,9 +144,9 @@ def build_entities(names: tuple[str, ...] = CHOICES) -> list:
             return await draft_memo(agent, filename, verification, feedback)
 
     if "graph" in names:
-        entities.append(importlib.import_module("src.scripts.07_graph_workflow").build_graph(writer))
+        entities.append(importlib.import_module("src.scripts.07_graph_workflow").build_graph(writer, readable=True))
     if "human" in names:
-        entities.append(importlib.import_module("src.scripts.08_human_review").build_review(writer))
+        entities.append(importlib.import_module("src.scripts.08_human_review").build_review(writer, readable=True))
     if "handoff" in names:
         entities.append(importlib.import_module("src.scripts.09_multi_agent_handoff").build_handoff())
     return entities
@@ -101,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     print("DevUI entities:")
     for name in names:
         print(f"  - {DESCRIPTIONS[name]}")
-    print(f"Run forms are prefilled with {SAMPLE_INPUT} (graph, human) or a sample question (handoff).")
+    print(f"Run forms are prefilled with {SAMPLE_INPUT} (graph, human) or a sample question (handoff); results are shown as Thai text.")
     if args.list:
         return 0
 
@@ -120,8 +183,8 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"{error}", file=sys.stderr)
         return 1
-    if not install_prefill():
-        print("Note: this DevUI version is not supported for prefilled inputs; type the input yourself.")
+    if not (install_prefill() and install_readable()):
+        print("Note: this DevUI version is not supported for prefilled inputs and readable steps; DevUI shows its defaults.")
     token = os.getenv("DEVUI_AUTH_TOKEN", "").strip() or secrets.token_urlsafe(32)
     print(f"\nDevUI: http://{HOST}:{args.port}")
     print(f"DevUI token (paste into the UI if it asks; do not share): {token}\n")

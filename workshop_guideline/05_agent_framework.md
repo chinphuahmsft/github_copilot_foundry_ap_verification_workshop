@@ -57,7 +57,7 @@ Choose an entity in the UI. The run form is prefilled with the sample input belo
 | `ap_human_review` | `INV-TTS-2026-118.pdf` | the run pauses for a reviewer; answer `revise <text>`, then `continue` or `cancel` |
 | `ap_handoff` | `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` | Triage hands off to a specialist; routing is model-selected and may vary |
 
-DevUI shows workflow events, not proof of correct answers. The rules outcome still comes only from `verify_invoice`.
+Under DevUI the graph and review steps show short Thai fields and plain-text results instead of nested JSON, and the start form lists the valid sample file names (an unknown name is rejected with the valid list). The data and outcome codes are the same as the console scripts. DevUI shows workflow events, not proof of correct answers. The rules outcome still comes only from `verify_invoice`.
 
 ## 5.3 Put your own agent script in (10 minutes)
 

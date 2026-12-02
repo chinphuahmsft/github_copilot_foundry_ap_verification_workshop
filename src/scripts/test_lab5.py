@@ -10,7 +10,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from agent_framework.openai import OpenAIChatClient
 
-from src.scripts.lab5_common import draft_memo, flow_text, offline_client, offline_memo_writer, verify_sample
+from src.scripts.lab5_common import (
+    draft_memo, flow_text, offline_client, offline_memo_writer, readable_output, readable_review, step_summary,
+    verify_sample,
+)
 
 graph = importlib.import_module("src.scripts.07_graph_workflow")
 human = importlib.import_module("src.scripts.08_human_review")
@@ -103,7 +106,79 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"outcome": "APPROVED"', printed)
 
 
+class ReadableTests(unittest.IsolatedAsyncioTestCase):
+    def test_text_keeps_the_rules_outcome_and_lists_the_exceptions(self):
+        verification = verify_sample(TTS)
+        text = readable_output({"verification": verification, "memo": "ฉบับร่าง"})
+        self.assertIn("ผลตรวจจากกฎ (verify_invoice): ON HOLD", text)
+        self.assertIn("[HOLD] unit_price", text)
+        self.assertIn("ฉบับร่าง", text)
+        self.assertNotIn("{", text)
+        self.assertIn("(cancelled)", readable_output({"status": "cancelled", "verification": verification}))
+        self.assertIn("revise <ข้อความ>", readable_review(TTS, verification, "ฉบับร่าง", 1))
+        summary = step_summary(TTS, verification)
+        self.assertEqual(summary["ผลตรวจจากกฎ (verify_invoice)"], "ON HOLD")
+        self.assertTrue(all(isinstance(value, str) for value in summary.values()))
+
+    def test_unknown_file_error_lists_the_valid_names(self):
+        with self.assertRaisesRegex(ValueError, TTS):
+            verify_sample("INV-X.pdf")
+
+    async def test_graph_readable_mode_outputs_text_and_default_stays_a_dict(self):
+        text = (await graph.build_graph(fake_memo, readable=True).run(TTS)).get_outputs()[0]
+        self.assertIsInstance(text, str)
+        self.assertIn("ON HOLD", text)
+        with patch("builtins.print"):
+            self.assertIsInstance((await graph.build_graph(fake_memo).run(TTS)).get_outputs()[0], dict)
+
+    async def test_review_readable_mode_shows_the_draft_before_pausing(self):
+        workflow = human.build_review(fake_memo, readable=True)
+        events = await workflow.run(TTS)
+        shown = [event.data for event in events if event.type == "data"]
+        self.assertEqual(len(shown), 1)
+        self.assertIn("ระบบหยุดรอผู้ตรวจทาน", shown[0])
+        request = events.get_request_info_events()[0]
+        self.assertIsInstance(request.data, human.ReviewRequest)
+        output = (await workflow.run(responses={request.request_id: "cancel"})).get_outputs()[0]
+        self.assertIn("ผู้ตรวจทานยกเลิก (cancelled)", output)
+        plain = await human.build_review(fake_memo).run(TTS)
+        self.assertEqual([event for event in plain if event.type == "data"], [])
+
+
 class DevUiTests(unittest.TestCase):
+    def test_forms_explain_the_input_and_the_reviewer_reply(self):
+        from agent_framework_devui import _utils
+
+        original = _utils.generate_input_schema
+        self.addCleanup(setattr, _utils, "generate_input_schema", original)
+        devui.install_prefill()
+        scope = {"__name__": "agent_framework_devui._server", "schema": _utils.generate_input_schema}
+        exec("def info(kind):\n    return schema(kind)", scope)
+        start = scope["info"](str)
+        self.assertIn(TTS, start["description"])
+        self.assertIn(SOS, start["description"])
+        scope["__name__"] = "agent_framework_devui._executor"
+        reply = eval("schema(str)", {"__name__": "agent_framework_devui._executor", "schema": _utils.generate_input_schema})
+        self.assertIn("revise <ข้อความ>", reply["description"])
+        self.assertNotIn("default", reply)
+
+    def test_readable_serializer_replaces_only_the_two_workshop_dataclasses(self):
+        from agent_framework_devui._mapper import MessageMapper
+
+        value_original, request_original = MessageMapper._serialize_value, MessageMapper._serialize_request_data
+        self.addCleanup(setattr, MessageMapper, "_serialize_value", value_original)
+        self.addCleanup(setattr, MessageMapper, "_serialize_request_data", request_original)
+        self.assertTrue(devui.install_readable())
+        self.assertTrue(devui.install_readable())  # idempotent
+        mapper = MessageMapper()
+        verified = graph.VerifiedInvoice(TTS, verify_sample(TTS))
+        self.assertEqual(mapper._serialize_value([verified])[0]["ผลตรวจจากกฎ (verify_invoice)"], "ON HOLD")
+        review = human.ReviewRequest(TTS, verify_sample(TTS), "ฉบับร่าง", 1)
+        data = mapper._serialize_request_data(review)
+        self.assertEqual((data["บันทึกจาก AI (ฉบับร่าง)"], data["แก้ไขแล้ว"]), ("ฉบับร่าง", "1 จาก 2 ครั้ง"))
+        self.assertEqual(mapper._serialize_value({"a": [1, "x"]}), {"a": [1, "x"]})
+
+
     def test_list_shows_all_three_entities_without_azure_or_a_server(self):
         with patch.object(devui, "build_entities", side_effect=AssertionError("built")), \
                 redirect_stdout(io.StringIO()) as output:
@@ -119,6 +194,7 @@ class DevUiTests(unittest.TestCase):
         self.assertEqual([workflow.name for workflow in built], ["ap_graph", "ap_human_review", "ap_handoff"])
         with patch.object(devui, "make_memo_agent", return_value=object()):
             self.assertEqual(len(devui.build_entities(("graph",))), 1)
+            self.assertTrue(devui.build_entities(("graph",))[0].get_start_executor())
 
     def test_prefill_sets_defaults_only_for_the_start_form(self):
         from agent_framework_devui import _utils

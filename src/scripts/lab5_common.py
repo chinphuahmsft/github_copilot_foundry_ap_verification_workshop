@@ -22,10 +22,14 @@ _EDGE = re.compile(r"^\s*(\S+) (-\.\s*conditional\s*\.->|-->) (\S+);$")
 _NODE = re.compile(r'^\s*(\S+)\["(.*)"\];$')
 
 
+def sample_names() -> list[str]:
+    return list(_ground_truth())
+
+
 def verify_sample(filename: str) -> dict[str, Any]:
     """Validate a fixture name and return the authoritative Python rules result."""
     if filename not in _ground_truth() or Path(filename).name != filename:
-        raise ValueError(f"Unknown sample filename: {filename}")
+        raise ValueError(f"Unknown sample filename: {filename}. Use one of: {', '.join(sample_names())}")
     result = json.loads(run_three_way_match(filename))
     if "error" in result:
         raise RuntimeError(f"Verification failed: {result['error']}")
@@ -227,3 +231,82 @@ async def offline_memo_writer(_filename: str, _verification: dict[str, Any], _fe
 def offline_client() -> OpenAIChatClient:
     """Placeholder client so a handoff workflow can be built and drawn without credentials."""
     return OpenAIChatClient(model="flow-only", azure_endpoint="https://example.invalid", api_key="unused")
+
+
+# --- Readable text for people (DevUI). The data and outcome codes are unchanged. ---
+
+NOTE = "หมายเหตุ: ผลตรวจมาจากกฎ Python (verify_invoice) เท่านั้น บันทึกจาก AI เป็นฉบับร่าง ไม่เปลี่ยนผล ไม่อนุมัติ ไม่จ่ายเงิน และไม่แก้ไขฐานข้อมูล AP"
+STATUS_TEXT = {
+    "completed": "ผู้ตรวจทานให้ดำเนินการต่อ (completed)",
+    "cancelled": "ผู้ตรวจทานยกเลิก (cancelled)",
+    "manual_follow_up": "แก้ไขครบจำนวนครั้งแล้ว ต้องติดตามด้วยตนเอง (manual_follow_up)",
+}
+MARKS = {"PASS": "✓", "HOLD": "⚠", "REJECT": "✗"}
+MAX_REVISIONS = 2
+REPLY_HELP = "continue = ดำเนินการต่อ | revise <ข้อความ> = ให้แก้ไขบันทึก | cancel = ยกเลิก"
+
+
+def _split_checks(verification: dict[str, Any]) -> tuple[list[dict], list[str]]:
+    checks = verification.get("checks", [])
+    return [c for c in checks if c.get("status") != "PASS"], [c["id"] for c in checks if c.get("status") == "PASS"]
+
+
+def _exception_line(check: dict) -> str:
+    return f"{MARKS.get(check['status'], '?')} [{check['status']}] {check['id']} (มาตรา {check.get('section')}): {check.get('detail')}"
+
+
+def step_summary(filename: str | None, verification: dict[str, Any]) -> dict[str, str]:
+    """One short line per field, for step cards and the reviewer's request panel."""
+    exceptions, passed = _split_checks(verification)
+    summary = {
+        "ไฟล์": filename or "-",
+        "ใบแจ้งหนี้เลขที่": str(verification.get("invoice_number")),
+        "ผลตรวจจากกฎ (verify_invoice)": str(verification.get("outcome")),
+        "ผู้อนุมัติตามกฎ": str(verification.get("approver")),
+        "ข้อยกเว้นที่ต้องตรวจ": " • ".join(_exception_line(c) for c in exceptions) or "ไม่มี",
+        "ตรวจผ่านแล้ว": ", ".join(passed) or "-",
+    }
+    return summary
+
+
+def readable_verification(filename: str | None, verification: dict[str, Any]) -> str:
+    exceptions, passed = _split_checks(verification)
+    vendor = (verification.get("vendor") or {}).get("name")
+    lines = []
+    if filename:
+        lines.append(f"ไฟล์ตัวอย่าง: {filename}")
+    lines.append(f"ใบแจ้งหนี้เลขที่: {verification.get('invoice_number')}" + (f"   ผู้ขาย: {vendor}" if vendor else ""))
+    lines.append(f"ผลตรวจจากกฎ (verify_invoice): {verification.get('outcome')}")
+    lines.append(f"ผู้อนุมัติตามกฎ: {verification.get('approver')}")
+    wht = verification.get("withholding_tax")
+    if wht:
+        lines.append(f"หัก ณ ที่จ่าย: {wht['rate_pct']}% = {wht['amount']:,.2f}   ยอดจ่ายสุทธิ: {wht['net_payable']:,.2f}")
+    lines.append("")
+    lines.append(f"ข้อยกเว้นที่ต้องตรวจ ({len(exceptions)} รายการ):")
+    lines += [f"  {_exception_line(c)}" for c in exceptions] or ["  ไม่มี"]
+    lines.append("")
+    lines.append(f"ตรวจผ่านแล้ว ({len(passed)} รายการ): " + (", ".join(passed) or "-"))
+    return "\n".join(lines)
+
+
+def _memo_block(memo: str | None) -> list[str]:
+    return ["", "━━━ บันทึกจาก AI (ฉบับร่าง) ━━━", memo.strip(), "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"] if memo else []
+
+
+def readable_output(output: dict[str, Any]) -> str:
+    """Final result of the graph or human-review workflow as plain text."""
+    lines = []
+    if status := output.get("status"):
+        lines += [f"สถานะ: {STATUS_TEXT.get(status, status)}", ""]
+    lines.append(readable_verification(None, output["verification"]))
+    lines += _memo_block(output.get("memo"))
+    lines += ["", NOTE]
+    return "\n".join(lines)
+
+
+def readable_review(filename: str, verification: dict[str, Any], memo: str, revisions: int) -> str:
+    """What the reviewer sees when the review workflow pauses."""
+    lines = [f"ระบบหยุดรอผู้ตรวจทาน (แก้ไขแล้ว {revisions} จาก {MAX_REVISIONS} ครั้ง)", "", readable_verification(filename, verification)]
+    lines += _memo_block(memo)
+    lines += ["", f"ตอบได้ที่ช่อง response: {REPLY_HELP}", NOTE]
+    return "\n".join(lines)

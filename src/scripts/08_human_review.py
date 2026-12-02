@@ -12,10 +12,11 @@ from typing import Any, Awaitable, Callable, Never
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler, response_handler
+from agent_framework import Executor, WorkflowBuilder, WorkflowContext, WorkflowEvent, handler, response_handler
 
 from src.scripts.lab5_common import (
-    add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, verify_sample,
+    MAX_REVISIONS, add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, readable_output,
+    readable_review, verify_sample,
 )
 
 
@@ -35,40 +36,49 @@ FLOW_NOTES = (
 
 
 class HumanReview(Executor):
-    def __init__(self, write_memo: MemoWriter) -> None:
+    def __init__(self, write_memo: MemoWriter, readable: bool = False) -> None:
         super().__init__(id="human_review")
         self.write_memo = write_memo
+        self.readable = readable
+
+    def show(self, output: dict) -> Any:
+        return readable_output(output) if self.readable else output
+
+    async def pause(self, request: ReviewRequest, ctx: WorkflowContext) -> None:
+        """Ask the reviewer; with readable=True first show the draft as plain text (DevUI)."""
+        if self.readable:
+            text = readable_review(request.filename, request.verification, request.memo, request.revisions)
+            await ctx.add_event(WorkflowEvent.emit(self.id, text))
+        await ctx.request_info(request_data=request, response_type=str)
 
     @handler
     async def start(self, filename: str, ctx: WorkflowContext[Never, dict]) -> None:
         verification = verify_sample(filename)
         memo = await self.write_memo(filename, verification, "")
-        request = ReviewRequest(filename, verification, memo)
-        await ctx.request_info(request_data=request, response_type=str)
+        await self.pause(ReviewRequest(filename, verification, memo), ctx)
 
     @response_handler
     async def respond(self, request: ReviewRequest, response: str, ctx: WorkflowContext[Never, dict]) -> None:
         action, _, note = response.strip().partition(" ")
         if action == "continue":
-            await ctx.yield_output({"status": "completed", "verification": request.verification, "memo": request.memo})
-        elif action == "cancel":
-            await ctx.yield_output({"status": "cancelled", "verification": request.verification})
-        elif action == "revise" and note.strip() and request.revisions < 2:
-            memo = await self.write_memo(request.filename, request.verification, note.strip())
-            await ctx.request_info(
-                request_data=ReviewRequest(request.filename, request.verification, memo, request.revisions + 1),
-                response_type=str,
+            await ctx.yield_output(
+                self.show({"status": "completed", "verification": request.verification, "memo": request.memo})
             )
-        elif action == "revise" and request.revisions >= 2:
-            await ctx.yield_output({"status": "manual_follow_up", "verification": request.verification})
+        elif action == "cancel":
+            await ctx.yield_output(self.show({"status": "cancelled", "verification": request.verification}))
+        elif action == "revise" and note.strip() and request.revisions < MAX_REVISIONS:
+            memo = await self.write_memo(request.filename, request.verification, note.strip())
+            await self.pause(ReviewRequest(request.filename, request.verification, memo, request.revisions + 1), ctx)
+        elif action == "revise" and request.revisions >= MAX_REVISIONS:
+            await ctx.yield_output(self.show({"status": "manual_follow_up", "verification": request.verification}))
         else:
             print("คำตอบไม่ถูกต้อง: ใช้ continue, cancel หรือ revise ตามด้วยข้อความ")
-            await ctx.request_info(request_data=request, response_type=str)
+            await self.pause(request, ctx)
 
 
-def build_review(write_memo: MemoWriter):
+def build_review(write_memo: MemoWriter, readable: bool = False):
     return WorkflowBuilder(
-        name="ap_human_review", description="Memo draft that pauses for a reviewer", start_executor=HumanReview(write_memo)
+        name="ap_human_review", description="Memo draft that pauses for a reviewer", start_executor=HumanReview(write_memo, readable)
     ).build()
 
 

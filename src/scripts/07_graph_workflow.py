@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from agent_framework import WorkflowBuilder, WorkflowContext, executor
 
 from src.scripts.lab5_common import (
-    add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, verify_sample,
+    add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, readable_output, verify_sample,
 )
 
 
@@ -28,7 +28,10 @@ class VerifiedInvoice:
 MemoWriter = Callable[[str, dict[str, Any], str], Awaitable[str]]
 
 
-def build_graph(write_memo: MemoWriter):
+def build_graph(write_memo: MemoWriter, readable: bool = False):
+    """readable=True yields plain Thai text instead of a dict (for DevUI); the data is the same."""
+    show = readable_output if readable else (lambda output: output)
+
     @executor(id="verify")
     async def verify(filename: str, ctx: WorkflowContext[VerifiedInvoice]) -> None:
         result = verify_sample(filename)
@@ -39,13 +42,13 @@ def build_graph(write_memo: MemoWriter):
     async def approved(item: VerifiedInvoice, ctx: WorkflowContext[Never, dict]) -> None:
         print("[graph] APPROVED -> approved_memo")
         memo = await write_memo(item.filename, item.verification, "")
-        await ctx.yield_output({"verification": item.verification, "memo": memo})
+        await ctx.yield_output(show({"verification": item.verification, "memo": memo}))
 
     @executor(id="exception_memo")
     async def exception(item: VerifiedInvoice, ctx: WorkflowContext[Never, dict]) -> None:
         print("[graph] ON HOLD / REJECTED -> exception_memo")
         memo = await write_memo(item.filename, item.verification, "")
-        await ctx.yield_output({"verification": item.verification, "memo": memo})
+        await ctx.yield_output(show({"verification": item.verification, "memo": memo}))
 
     return (
         WorkflowBuilder(name="ap_graph", description="Rules outcome routes to a memo step", start_executor=verify)
