@@ -31,7 +31,7 @@ CHOICES = ("graph", "human", "handoff")
 DESCRIPTIONS = {
     "graph": "ap_graph: the rules outcome picks the memo branch. Input: a request sentence (an AI intake agent picks the sample invoice).",
     "human": "ap_human_review: pauses for continue / revise <text> / cancel. Input: a request sentence.",
-    "handoff": "ap_handoff: Triage hands off to Policy, Verifier or Data specialists. Input: a question; the cards show who routed to whom.",
+    "handoff": "ap_handoff: Triage hands off to Policy, Verifier or Data specialists. Input: a question; the cards show who routed to whom, and the run ends after the specialist answers (no pause).",
 }
 SAMPLE_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย"  # ON HOLD -> exception_memo
 APPROVED_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท สยามเครื่องใช้สำนักงาน ว่าพร้อมจ่ายไหม"  # APPROVED -> approved_memo
@@ -63,16 +63,11 @@ REPLY_FIELD = {
 }
 
 
-FOLLOW_UP_FIELD = {
-    "title": "คำถามเพิ่มเติม",
-    "description": "พิมพ์คำถามต่อให้ผู้เชี่ยวชาญที่ตอบอยู่ (ภาษาไทย) Triage จะส่งต่อให้ผู้เชี่ยวชาญคนอื่นถ้าเรื่องไม่ตรงสายงาน",
-}
 SPECIALISTS = {
     "PolicyAgent": "นโยบายและการเปลี่ยนบัญชีธนาคาร",
     "VerifierAgent": "ผลตรวจใบแจ้งหนี้ตามกฎ",
     "DataAgent": "ประวัติการจ่ายเงินและรายการเดินบัญชี",
 }
-HANDOFF_PAUSE_HELP = "ตอบต่อได้โดยพิมพ์คำถามเพิ่มเติมในช่อง response"
 
 
 def install_prefill() -> bool:
@@ -98,8 +93,7 @@ def install_prefill() -> bool:
         schema = original(input_type)
         caller = sys._getframe(1).f_globals.get("__name__", "")
         if caller.endswith("_executor") and schema.get("type") == "string":
-            request_type = sys._getframe(1).f_locals.get("request_type")
-            return {**schema, **(FOLLOW_UP_FIELD if getattr(request_type, "__name__", "") == "HandoffAgentUserRequest" else REPLY_FIELD)}
+            return {**schema, **REPLY_FIELD}
         if not caller.endswith("_server"):
             return schema
         if schema.get("type") == "string" and "description" not in schema:
@@ -173,9 +167,6 @@ def install_readable() -> bool:
                 "แก้ไขแล้ว": f"{value.revisions} จาก {MAX_REVISIONS} ครั้ง",
                 "ตอบได้ด้วย": REPLY_HELP,
             }
-        if kind == "HandoffAgentUserRequest":
-            author, text = _agent_text([value.agent_response])
-            return {"ตอบโดย": author or "ผู้เชี่ยวชาญ", "คำตอบ": text, "ตอบต่อได้ด้วย": HANDOFF_PAUSE_HELP}
         if isinstance(value, list) and any(type(item).__name__ in ("AgentResponse", "AgentResponseUpdate") for item in value):
             author, text = _agent_text(value)
             target = routes.pop(author, None)
@@ -235,7 +226,7 @@ def build_entities(names: tuple[str, ...] = CHOICES) -> list:
     if "human" in names:
         entities.append(importlib.import_module("src.scripts.08_human_review").build_review(writer, readable=True, resolve=resolve))
     if "handoff" in names:
-        entities.append(importlib.import_module("src.scripts.09_multi_agent_handoff").build_handoff())
+        entities.append(importlib.import_module("src.scripts.09_multi_agent_handoff").build_handoff(single_answer=True))
     return entities
 
 

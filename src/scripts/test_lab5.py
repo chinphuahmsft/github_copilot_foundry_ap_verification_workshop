@@ -162,18 +162,19 @@ class HandoffReadableTests(unittest.IsolatedAsyncioTestCase):
         updates = [AgentResponseUpdate(contents=[], role="assistant", author_name="TriageAgent")]
         self.assertIn("TriageAgent → DataAgent", mapper._serialize_value(updates)["เลือกส่งต่อ"])
 
-    def test_follow_up_form_is_not_the_review_reply_form(self):
-        from agent_framework_devui import _utils
-        from agent_framework_orchestrations import HandoffAgentUserRequest
+    async def test_devui_handoff_ends_after_the_specialist_answers_without_a_pause(self):
+        from types import SimpleNamespace as NS
 
-        original = _utils.generate_input_schema
-        self.addCleanup(setattr, _utils, "generate_input_schema", original)
-        devui.install_prefill()
-        scope = {"__name__": "agent_framework_devui._executor", "schema": _utils.generate_input_schema,
-                 "request_type": HandoffAgentUserRequest}
-        reply = eval("schema(str)", scope)
-        self.assertEqual(reply["title"], "คำถามเพิ่มเติม")
-        self.assertNotIn("default", reply)
+        def msg(role, author, text):
+            return NS(role=role, author_name=author, text=text)
+
+        done = handoff.answered_by_specialist
+        self.assertFalse(done([]))
+        self.assertFalse(done([msg("user", None, "q"), msg("assistant", "TriageAgent", "")]))
+        self.assertFalse(done([msg("assistant", "DataAgent", "  ")]))
+        self.assertTrue(done([msg("user", None, "q"), msg("assistant", "PolicyAgent", "คำตอบ")]))
+        entity = devui.build_entities.__globals__["importlib"].import_module("src.scripts.09_multi_agent_handoff")
+        self.assertIsNotNone(entity.build_handoff(offline_client(), single_answer=True))
 
 
 class ReadableTests(unittest.IsolatedAsyncioTestCase):

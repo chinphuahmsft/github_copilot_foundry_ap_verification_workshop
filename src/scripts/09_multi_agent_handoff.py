@@ -18,7 +18,18 @@ from src.scripts.lab5_common import add_flow_args, make_client, offline_client, 
 MAX_USER_TURNS = 8
 
 
-def build_handoff(client=None):
+SPECIALISTS = {"PolicyAgent", "VerifierAgent", "DataAgent"}
+
+
+def answered_by_specialist(conversation) -> bool:
+    """True once a specialist has written an answer, so the run can end without asking the user again."""
+    last = conversation[-1] if conversation else None
+    return bool(last and last.role == "assistant" and last.author_name in SPECIALISTS and (last.text or "").strip())
+
+
+def build_handoff(client=None, single_answer: bool = False):
+    """single_answer=True ends the run after the first specialist answer (no pause for a follow-up question;
+    used by DevUI). The default keeps the conversation open for follow-ups."""
     client = client or make_client()
     common = (
         "ตอบภาษาไทยโดยใช้ข้อมูล Contoso ตัวอย่างเท่านั้น ห้ามอนุมัติหรือจ่ายเงิน "
@@ -71,7 +82,10 @@ def build_handoff(client=None):
         .add_handoff(policy, [triage])
         .add_handoff(verifier, [triage])
         .add_handoff(data, [triage])
-        .with_termination_condition(lambda conversation: len(conversation) >= 20)
+        .with_termination_condition(
+            (lambda conversation: answered_by_specialist(conversation) or len(conversation) >= 20)
+            if single_answer else (lambda conversation: len(conversation) >= 20)
+        )
         .build()
     )
 
