@@ -1,14 +1,16 @@
 """Offline regression tests for the prepared Lab 5 workflows."""
 
 import importlib
+import io
 import os
 import unittest
+from contextlib import redirect_stdout
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from agent_framework.openai import OpenAIChatClient
 
-from src.scripts.lab5_common import verify_sample
+from src.scripts.lab5_common import draft_memo, flow_text, offline_client, offline_memo_writer, verify_sample
 
 graph = importlib.import_module("src.scripts.07_graph_workflow")
 human = importlib.import_module("src.scripts.08_human_review")
@@ -48,6 +50,56 @@ class FixtureTests(unittest.TestCase):
             model="test", azure_endpoint="https://example.openai.azure.com", api_key="test"
         )
         self.assertIsNotNone(handoff.build_handoff(client))
+
+
+class FlowTests(unittest.IsolatedAsyncioTestCase):
+    def test_graph_flow_shows_conditional_edges_in_every_format(self):
+        workflow = graph.build_graph(offline_memo_writer)
+        mermaid = flow_text(workflow, "mermaid")
+        self.assertIn("verify -. conditional .-> approved_memo;", mermaid)
+        drawing = flow_text(workflow, "ascii")
+        for name in ("verify", "approved_memo", "exception_memo"):
+            self.assertIn(f"│ {name}", drawing)
+        self.assertEqual(drawing.count("▼"), 2)
+        self.assertIn("┄", drawing)
+        self.assertIn("digraph", flow_text(workflow, "dot"))
+        for bad in ("none", "svg"):
+            with self.subTest(fmt=bad), self.assertRaises(ValueError):
+                flow_text(workflow, bad)
+
+    def test_handoff_flow_lists_the_specialists_without_credentials(self):
+        drawing = flow_text(handoff.build_handoff(offline_client()), "ascii")
+        for name in ("TriageAgent", "PolicyAgent", "VerifierAgent", "DataAgent"):
+            self.assertIn(name, drawing)
+        self.assertEqual(drawing.count("▼"), 3)
+        self.assertIn("DataAgent ──▶ TriageAgent", drawing)
+
+    async def test_flow_only_prints_the_flow_and_never_runs_or_calls_azure(self):
+        for module, argument in ((graph, TTS), (human, TTS), (handoff, "คำถาม")):
+            with self.subTest(module=module.__name__), patch.object(
+                module, "make_memo_agent", side_effect=AssertionError("Azure used"), create=True
+            ), redirect_stdout(io.StringIO()) as output:
+                await module.main(argument, "ascii", True)
+            self.assertIn("workflow flow (ascii", output.getvalue())
+            self.assertNotIn("[verify] INV", output.getvalue())
+
+    async def test_memo_agent_waiting_for_tool_approval_is_a_clear_error(self):
+        agent = MagicMock()
+        agent.run = AsyncMock(return_value=SimpleNamespace(text="", user_input_requests=[object()]))
+        with self.assertRaisesRegex(RuntimeError, "approval"):
+            await draft_memo(agent, SOS, verify_sample(SOS))
+
+    async def test_flow_is_printed_before_a_real_run(self):
+        async def fake_draft(_agent, filename, verification, feedback):
+            return await fake_memo(filename, verification, feedback)
+
+        with patch.object(graph, "make_memo_agent", return_value=object()), patch.object(
+            graph, "draft_memo", new=fake_draft
+        ), redirect_stdout(io.StringIO()) as output:
+            await graph.main(SOS, "ascii", False)
+        printed = output.getvalue()
+        self.assertLess(printed.index("▼"), printed.index("[verify] INV"))
+        self.assertIn('"outcome": "APPROVED"', printed)
 
 
 class PublishTests(unittest.TestCase):

@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from agent_framework import Executor, WorkflowBuilder, WorkflowContext, handler, response_handler
 
-from src.scripts.lab5_common import draft_memo, make_memo_agent, verify_sample
+from src.scripts.lab5_common import (
+    add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, verify_sample,
+)
 
 
 @dataclass
@@ -26,6 +28,10 @@ class ReviewRequest:
 
 
 MemoWriter = Callable[[str, dict[str, Any], str], Awaitable[str]]
+FLOW_NOTES = (
+    "human_review has no outgoing edge: it pauses with request_info and a reviewer reply "
+    "(continue / revise <text> / cancel) resumes it; revise loops back to the same pause, at most 2 times.",
+)
 
 
 class HumanReview(Executor):
@@ -64,13 +70,17 @@ def build_review(write_memo: MemoWriter):
     return WorkflowBuilder(start_executor=HumanReview(write_memo)).build()
 
 
-async def main(filename: str) -> None:
+async def main(filename: str, flow: str = "ascii", flow_only: bool = False) -> None:
+    if flow_only:
+        print_flow(build_review(offline_memo_writer), flow, FLOW_NOTES)
+        return
     agent = make_memo_agent()
 
     async def writer(name: str, verification: dict[str, Any], feedback: str) -> str:
         return await draft_memo(agent, name, verification, feedback)
 
     workflow = build_review(writer)
+    print_flow(workflow, flow, FLOW_NOTES)
     events = await workflow.run(filename)
     while requests := events.get_request_info_events():
         if len(requests) != 1 or not isinstance(requests[0].data, ReviewRequest):
@@ -92,4 +102,6 @@ async def main(filename: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("filename", nargs="?", default="INV-TTS-2026-118.pdf")
-    asyncio.run(main(parser.parse_args().filename))
+    add_flow_args(parser)
+    args = parser.parse_args()
+    asyncio.run(main(args.filename, args.flow, args.flow_only))

@@ -1,51 +1,48 @@
 # Lab 5: Agent Framework workflows
 
-**Goal:** see graph routing, human review and multi-agent handoff. **Time: 30 minutes.**
+**Goal:** run Agent Framework scripts first, see the flow each one builds, then optionally view them in the Lab 3 app. The scripts see graph routing, human review and multi-agent handoff. **Time: 30 minutes.**
 
 Use the Lab 3 app on a trusted local machine. The examples use fictional data. Only `verify_invoice` decides APPROVED, ON HOLD or REJECTED; AI drafts cannot approve, pay or write to the AP database.
 
 The four-source example from Lab 3 separates **pre-payment** review of PO, invoice and tax invoice from **post-payment** review of the payment record against the bank statement. The Agent Framework workflows below assist a person; they do not themselves implement separate invoice/tax-invoice extraction or authorize payment.
 
-If the Lab 3 app does not yet have a workflow panel, ask Copilot to add one:
+## 5.1 Run the scripts and see the flow (15 minutes)
 
-```text
-Extend the local Lab 3 app with a Thai Lab 5 panel at /?lab=5. Reuse
-src/scripts/07_graph_workflow.py, 08_human_review.py and
-09_multi_agent_handoff.py and the existing images/lab5-*-workflow.svg.
-Show the diagrams, the current events and the human-review pause, revision,
-continue and cancel actions. Support questions to the handoff workflow.
-Keep workflow sessions in backend memory with a 15-minute expiry and require
-the AP_LAB5_TOKEN from the backend environment on every session request.
-Never put the token in source code or a VITE variable. Preserve existing
-invoice behavior and keep verify_invoice as the sole outcome authority.
-Use fictional data only and never update the AP database or make payments.
-Add offline tests and run the Lab 3 checks.
+Scripts come first; embedding an agent in the app is optional and comes last. Each script builds a real Microsoft Agent Framework workflow and prints its structure as a terminal drawing before it runs, in the spirit of LangGraph's `draw_ascii()`. Use `--flow-only` to see the structure without any Azure call:
+
+```bash
+python src/scripts/07_graph_workflow.py --flow-only      # graph: verify -> approved_memo / exception_memo
+python src/scripts/08_human_review.py --flow-only        # human review: one executor that pauses
+python src/scripts/09_multi_agent_handoff.py --flow-only # multi-agent: Triage and specialists
 ```
 
-Generated apps may differ from the screenshot. The graph example can also be run from the terminal:
+Choose the format with `--flow ascii` (default, boxes and arrows in the terminal; a dotted line is a conditional edge), `--flow mermaid` (paste into a Mermaid viewer or a Markdown preview; it is source text, not a picture, in a terminal), `--flow dot` (Graphviz) or `--flow none`. Without `--flow-only` the script prints the flow and then runs the workflow (this needs the Foundry values in `.env`):
 
 ```bash
 python src/scripts/07_graph_workflow.py INV-TTS-2026-118.pdf
+python src/scripts/08_human_review.py INV-TTS-2026-118.pdf   # continue / revise <text> / cancel
+python src/scripts/09_multi_agent_handoff.py "ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?"
 ```
 
-## 5.1 Visualize graph and human review (12 minutes)
+Things to notice:
 
-In the repository-root `.env`, set `AP_LAB5_TOKEN` to a unique random value of at least 32 characters, then restart the backend. Open `http://localhost:5173/?lab=5`, enter the token and run:
+- The graph flow shows two conditional edges from `verify`; the rules outcome selects the branch.
+- The human-review flow has no edges: the pause (`request_info`) is not an edge, so the script adds a note explaining it.
+- The drawing shows only edges to the next layer; other edges (such as back to Triage) are listed under it.
+- The handoff flow is the structure the framework builds for the participants. Which specialist actually answers is chosen by the model and may vary. Treat AI text as unproven until you inspect the events or a trace.
 
-1. Select the human-review workflow and start `INV-TTS-2026-118.pdf`; observe the rules result and memo.
-2. Revise the draft, then continue. Confirm the outcome stays **ON HOLD**.
+## 5.2 Put your own agent script in (10 minutes)
 
-The diagram is static; the event list shows the current run. Sessions are in memory and expire after 15 minutes. The token is demo protection, not production authentication. Never put it in frontend code, `VITE_*` variables or chat.
+Create a script in `src/scripts/` for any agent type: a single agent, a sequential or graph workflow, or a handoff. For anything that is a workflow, call the shared helper so it prints its flow the same way:
 
-![Lab 5 workflow panel before entering the local token](../images/lab5-workflow-panel.png)
+```python
+from src.scripts.lab5_common import add_flow_args, print_flow
 
-## 5.2 Visualize multi-agent handoff (10 minutes)
+# workflow = ...  # WorkflowBuilder, SequentialBuilder, HandoffBuilder ... .build()
+print_flow(workflow, "ascii", notes=("Explain pauses or model-chosen routing here.",))
+```
 
-In the same panel, choose the multi-agent handoff workflow and ask: `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` Observe the event list and specialist handoff. Routing is model-selected and may vary.
-
-Also ask: `เปรียบเทียบยอดจ่ายสุทธิกับรายการเดินบัญชีของ INV-BEL-7702`. Routing can vary; if the request reaches DataAgent, compare its answer with the SQL and rows shown in Lab 2 and the Lab 3 example: the fictional payment is THB 43,248 and the statement debit is THB 42,800. A person must review the THB 448 difference. The event list does not show the agent's SQL, so inspect an actual trace if you need evidence of tool use.
-
-![Lab 3 four-source example used for the post-payment question](../images/lab3-four-source-review.png)
+`add_flow_args(parser)` adds the same `--flow` and `--flow-only` options. Keep new scripts read-only: use `verify_sample` or `run_three_way_match` for any outcome, never write to the AP database, approve or pay, and use fictional data only. Give a model-driven agent no tool that does more than it needs.
 
 ## 5.3 Compare the workflows (8 minutes)
 
@@ -62,8 +59,46 @@ python src/scripts/ap_tools.py
 python -m unittest src.scripts.test_lab5
 ```
 
-The matching console examples are in `src/scripts/07_graph_workflow.py`, `08_human_review.py` and `09_multi_agent_handoff.py`. The optional diagrams can be regenerated with `python -m src.scripts.11_visualize_workflows`.
+The optional static diagrams in `images/` can be regenerated with `python -m src.scripts.11_visualize_workflows`.
 
-**Checkpoint:** identify which workflow determines the route, which pauses for a person and which delegates to a specialist. AI text is not proof that a tool ran; inspect the events or trace.
+**Checkpoint:** identify which workflow determines the route, which pauses for a person and which delegates to a specialist, using the flow printed by each script.
+
+## 5.4 Optional: view the workflows in the Lab 3 app
+
+Do this after the scripts. If the Lab 3 app does not yet have a workflow panel, ask Copilot to add one:
+
+```text
+Extend the local Lab 3 app with a Thai Lab 5 panel at /?lab=5. Reuse
+src/scripts/07_graph_workflow.py, 08_human_review.py and
+09_multi_agent_handoff.py and the existing images/lab5-*-workflow.svg.
+Show the diagrams, the current events and the human-review pause, revision,
+continue and cancel actions. Support questions to the handoff workflow.
+Keep workflow sessions in backend memory with a 15-minute expiry. Run the
+backend on 127.0.0.1 only. Preserve existing
+invoice behavior and keep verify_invoice as the sole outcome authority.
+Use fictional data only and never update the AP database or make payments.
+Add offline tests and run the Lab 3 checks.
+```
+
+Generated apps may differ from the screenshot.
+
+### Panel: graph and human review
+
+Start the backend on `127.0.0.1` and the frontend, then open `http://localhost:5173/?lab=5` and run:
+
+1. Select the human-review workflow and start `INV-TTS-2026-118.pdf`; observe the rules result and memo.
+2. Revise the draft, then continue. Confirm the outcome stays **ON HOLD**.
+
+The diagram is static; the event list shows the current run. Sessions are in memory and expire after 15 minutes. The panel has no login: it is for a trusted local machine only, so keep the backend bound to `127.0.0.1` and do not expose it on a network.
+
+![Lab 5 workflow panel](../images/lab5-workflow-panel.png)
+
+### Panel: multi-agent handoff
+
+In the same panel, choose the multi-agent handoff workflow and ask: `ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?` Observe the event list and specialist handoff. Routing is model-selected and may vary.
+
+Also ask: `เปรียบเทียบยอดจ่ายสุทธิกับรายการเดินบัญชีของ INV-BEL-7702`. Routing can vary; if the request reaches DataAgent, compare its answer with the SQL and rows shown in Lab 2 and the Lab 3 example: the fictional payment is THB 43,248 and the statement debit is THB 42,800. A person must review the THB 448 difference. The event list does not show the agent's SQL, so inspect an actual trace if you need evidence of tool use.
+
+![Lab 3 four-source example used for the post-payment question](../images/lab3-four-source-review.png)
 
 **Optional after the workshop:** integrate the prepared memo agent into the reviewer app. Keep the existing rules result separate from the AI memo, and run the Lab 3 checks.

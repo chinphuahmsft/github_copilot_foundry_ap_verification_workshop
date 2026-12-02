@@ -14,7 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from agent_framework import WorkflowBuilder, WorkflowContext, executor
 
-from src.scripts.lab5_common import draft_memo, make_memo_agent, verify_sample
+from src.scripts.lab5_common import (
+    add_flow_args, draft_memo, make_memo_agent, offline_memo_writer, print_flow, verify_sample,
+)
 
 
 @dataclass
@@ -53,13 +55,18 @@ def build_graph(write_memo: MemoWriter):
     )
 
 
-async def main(filename: str) -> None:
+async def main(filename: str, flow: str = "ascii", flow_only: bool = False) -> None:
+    if flow_only:
+        print_flow(build_graph(offline_memo_writer), flow)
+        return
     agent = make_memo_agent()
 
     async def writer(name: str, verification: dict[str, Any], feedback: str) -> str:
         return await draft_memo(agent, name, verification, feedback)
 
-    events = await build_graph(writer).run(filename)
+    workflow = build_graph(writer)
+    print_flow(workflow, flow)
+    events = await workflow.run(filename)
     outputs = events.get_outputs()
     if len(outputs) != 1:
         raise RuntimeError(f"Expected one graph output, received {len(outputs)}")
@@ -69,4 +76,6 @@ async def main(filename: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("filename", nargs="?", default="INV-TTS-2026-118.pdf")
-    asyncio.run(main(parser.parse_args().filename))
+    add_flow_args(parser)
+    args = parser.parse_args()
+    asyncio.run(main(args.filename, args.flow, args.flow_only))

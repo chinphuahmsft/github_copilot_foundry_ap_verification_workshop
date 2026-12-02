@@ -13,7 +13,7 @@ from agent_framework import AgentResponse
 from agent_framework.orchestrations import HandoffAgentUserRequest, HandoffBuilder, HandoffSentEvent
 
 from src.scripts.ap_tools import get_database_schema, query_ap_database, read_invoice, read_policy, run_three_way_match
-from src.scripts.lab5_common import make_client
+from src.scripts.lab5_common import add_flow_args, make_client, offline_client, print_flow
 
 MAX_USER_TURNS = 8
 
@@ -76,8 +76,12 @@ def build_handoff(client=None):
     )
 
 
-async def main(question: str) -> None:
+async def main(question: str, flow: str = "ascii", flow_only: bool = False) -> None:
+    if flow_only:
+        print_flow(build_handoff(offline_client()), flow)
+        return
     workflow = build_handoff()
+    print_flow(workflow, flow)
     events = await workflow.run(question)
     for turn in range(MAX_USER_TURNS):
         for event in events:
@@ -114,4 +118,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "question", nargs="?", default="ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?"
     )
-    asyncio.run(main(parser.parse_args().question))
+    add_flow_args(parser)
+    args = parser.parse_args()
+    asyncio.run(main(args.question, args.flow, args.flow_only))
