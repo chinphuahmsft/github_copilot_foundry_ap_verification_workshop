@@ -137,6 +137,45 @@ class IntakeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events.get_request_info_events()[0].data.filename, TTS)
 
 
+class HandoffReadableTests(unittest.IsolatedAsyncioTestCase):
+    async def test_routing_is_named_and_cards_of_silent_agents_are_hidden(self):
+        from agent_framework import WorkflowEvent
+        from agent_framework._types import AgentResponseUpdate
+        from agent_framework_devui._mapper import MessageMapper
+        from agent_framework_orchestrations import HandoffSentEvent
+        from agent_framework_orchestrations._orchestration_request_info import AgentExecutorRequest
+
+        saved = (MessageMapper._serialize_value, MessageMapper._serialize_request_data, MessageMapper._convert_workflow_event)
+        self.addCleanup(lambda: [setattr(MessageMapper, n, f) for n, f in zip(
+            ("_serialize_value", "_serialize_request_data", "_convert_workflow_event"), saved)])
+        self.assertTrue(devui.install_readable())
+        mapper, context = MessageMapper(), {"sequence_counter": 0, "item_id": "item", "response_id": "resp"}
+        quiet = WorkflowEvent.executor_invoked("PolicyAgent", AgentExecutorRequest(messages=[], should_respond=False))
+        self.assertEqual(await mapper._convert_workflow_event(quiet, context), [])
+        self.assertEqual(await mapper._convert_workflow_event(WorkflowEvent.executor_completed("PolicyAgent", None), context), [])
+        real = WorkflowEvent.executor_invoked("DataAgent", AgentExecutorRequest(messages=[], should_respond=True))
+        self.assertEqual(len(await mapper._convert_workflow_event(real, context)), 1)
+
+        sent = WorkflowEvent("handoff_sent", data=HandoffSentEvent("TriageAgent", "DataAgent"))
+        shown = (await mapper._convert_workflow_event(sent, context))[0]
+        self.assertIn("TriageAgent → DataAgent", shown.data["data"])
+        updates = [AgentResponseUpdate(contents=[], role="assistant", author_name="TriageAgent")]
+        self.assertIn("TriageAgent → DataAgent", mapper._serialize_value(updates)["เลือกส่งต่อ"])
+
+    def test_follow_up_form_is_not_the_review_reply_form(self):
+        from agent_framework_devui import _utils
+        from agent_framework_orchestrations import HandoffAgentUserRequest
+
+        original = _utils.generate_input_schema
+        self.addCleanup(setattr, _utils, "generate_input_schema", original)
+        devui.install_prefill()
+        scope = {"__name__": "agent_framework_devui._executor", "schema": _utils.generate_input_schema,
+                 "request_type": HandoffAgentUserRequest}
+        reply = eval("schema(str)", scope)
+        self.assertEqual(reply["title"], "คำถามเพิ่มเติม")
+        self.assertNotIn("default", reply)
+
+
 class ReadableTests(unittest.IsolatedAsyncioTestCase):
     def test_text_keeps_the_rules_outcome_and_lists_the_exceptions(self):
         verification = verify_sample(TTS)

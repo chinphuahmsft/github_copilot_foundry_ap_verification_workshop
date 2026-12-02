@@ -31,11 +31,16 @@ CHOICES = ("graph", "human", "handoff")
 DESCRIPTIONS = {
     "graph": "ap_graph: the rules outcome picks the memo branch. Input: a request sentence (an AI intake agent picks the sample invoice).",
     "human": "ap_human_review: pauses for continue / revise <text> / cancel. Input: a request sentence.",
-    "handoff": "ap_handoff: Triage hands off to Policy, Verifier or Data specialists. Input: a question.",
+    "handoff": "ap_handoff: Triage hands off to Policy, Verifier or Data specialists. Input: a question; the cards show who routed to whom.",
 }
 SAMPLE_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท ไทยเทคโซลูชันส์ ก่อนจ่ายเงินหน่อย"  # ON HOLD -> exception_memo
 APPROVED_INPUT = "ช่วยตรวจใบแจ้งหนี้ของบริษัท สยามเครื่องใช้สำนักงาน ว่าพร้อมจ่ายไหม"  # APPROVED -> approved_memo
-SAMPLE_QUESTION = "ใบแจ้งหนี้ขอเปลี่ยนบัญชีธนาคาร ต้องตรวจอะไร?"
+SAMPLE_QUESTION = "ตามนโยบาย ถ้าผู้ขายขอเปลี่ยนบัญชีธนาคาร ต้องทำอะไรบ้าง?"  # PolicyAgent
+SAMPLE_QUESTIONS = (
+    ("PolicyAgent", SAMPLE_QUESTION),
+    ("VerifierAgent", "ผลตรวจใบแจ้งหนี้ INV-TTS-2026-118.pdf เป็นอย่างไร ทำไมจึงถูกพักไว้?"),
+    ("DataAgent", "เปรียบเทียบยอดจ่ายสุทธิกับรายการเดินบัญชีของ INV-BEL-7702"),
+)
 
 
 def _start_help() -> str:
@@ -47,12 +52,27 @@ def _start_help() -> str:
     )
 
 
-QUESTION_HELP = f"พิมพ์คำถามภาษาไทยเกี่ยวกับนโยบายการจ่าย ผลตรวจใบแจ้งหนี้ หรือข้อมูลการจ่ายเงินของข้อมูลตัวอย่าง เช่น {SAMPLE_QUESTION}"
+QUESTION_HELP = (
+    "พิมพ์คำถามภาษาไทย Triage จะเลือกส่งต่อให้ผู้เชี่ยวชาญ (โมเดลเป็นผู้เลือก อาจต่างกันในแต่ละครั้ง) ตัวอย่าง: "
+    + " | ".join(f"{agent}: {question}" for agent, question in SAMPLE_QUESTIONS)
+)
 REPLY_FIELD = {
     "title": "คำตอบของผู้ตรวจทาน",
     "description": REPLY_HELP + " (ตัวอย่าง: revise เพิ่มคำอธิบายเรื่องราคา)",
     "default": "continue",
 }
+
+
+FOLLOW_UP_FIELD = {
+    "title": "คำถามเพิ่มเติม",
+    "description": "พิมพ์คำถามต่อให้ผู้เชี่ยวชาญที่ตอบอยู่ (ภาษาไทย) Triage จะส่งต่อให้ผู้เชี่ยวชาญคนอื่นถ้าเรื่องไม่ตรงสายงาน",
+}
+SPECIALISTS = {
+    "PolicyAgent": "นโยบายและการเปลี่ยนบัญชีธนาคาร",
+    "VerifierAgent": "ผลตรวจใบแจ้งหนี้ตามกฎ",
+    "DataAgent": "ประวัติการจ่ายเงินและรายการเดินบัญชี",
+}
+HANDOFF_PAUSE_HELP = "ตอบต่อได้โดยพิมพ์คำถามเพิ่มเติมในช่อง response"
 
 
 def install_prefill() -> bool:
@@ -78,7 +98,8 @@ def install_prefill() -> bool:
         schema = original(input_type)
         caller = sys._getframe(1).f_globals.get("__name__", "")
         if caller.endswith("_executor") and schema.get("type") == "string":
-            return {**schema, **REPLY_FIELD}
+            request_type = sys._getframe(1).f_locals.get("request_type")
+            return {**schema, **(FOLLOW_UP_FIELD if getattr(request_type, "__name__", "") == "HandoffAgentUserRequest" else REPLY_FIELD)}
         if not caller.endswith("_server"):
             return schema
         if schema.get("type") == "string" and "description" not in schema:
@@ -105,11 +126,27 @@ def install_prefill() -> bool:
     return True
 
 
+def _agent_text(items) -> tuple[str, str]:
+    """Return (author, text) from the agent responses or streamed updates in a list; text may be empty."""
+    responses = [item for item in items if type(item).__name__ == "AgentResponse"]
+    if responses:
+        message = next((m for m in responses[-1].messages if m.author_name), None)
+        return (message.author_name if message else ""), responses[-1].text.strip()
+    updates = [item for item in items if type(item).__name__ == "AgentResponseUpdate"]
+    author = next((update.author_name for update in updates if update.author_name), "")
+    texts = [update.text for update in updates if update.text]
+    if len(texts) > 1 and texts[-1].strip() == "".join(texts[:-1]).strip():
+        texts.pop()  # the stream ends with one update that repeats the whole text
+    return author or "", "".join(texts).strip()
+
+
 def install_readable() -> bool:
     """Show the intermediate step data and the reviewer's request as short Thai fields, not nested JSON.
 
-    Only the two workshop dataclasses are replaced (matched by name); everything else uses DevUI's own
-    serializer. Returns False if the installed DevUI is organised differently.
+    Only the workshop's own dataclasses are replaced (matched by name); everything else uses DevUI's own
+    serializer. For the handoff workflow it also shows who routed to whom on the cards and hides the
+    cards of agents that only received the conversation without answering. Returns False if the
+    installed DevUI is organised differently.
     """
     try:
         from agent_framework_devui._mapper import MessageMapper
@@ -119,6 +156,11 @@ def install_readable() -> bool:
         return True
     value_original = MessageMapper._serialize_value
     request_original = MessageMapper._serialize_request_data
+    convert_original = getattr(MessageMapper._convert_workflow_event, "_lab5_original", MessageMapper._convert_workflow_event)
+    routes: dict[str, str] = {}  # source agent -> target agent, from the latest handoff
+
+    def route_text(source: str, target: str) -> str:
+        return f"{source} → {target} ({SPECIALISTS.get(target, 'ผู้ชำนาญการ')})"
 
     def summary(value):
         kind = type(value).__name__
@@ -131,6 +173,15 @@ def install_readable() -> bool:
                 "แก้ไขแล้ว": f"{value.revisions} จาก {MAX_REVISIONS} ครั้ง",
                 "ตอบได้ด้วย": REPLY_HELP,
             }
+        if kind == "HandoffAgentUserRequest":
+            author, text = _agent_text([value.agent_response])
+            return {"ตอบโดย": author or "ผู้เชี่ยวชาญ", "คำตอบ": text, "ตอบต่อได้ด้วย": HANDOFF_PAUSE_HELP}
+        if isinstance(value, list) and any(type(item).__name__ in ("AgentResponse", "AgentResponseUpdate") for item in value):
+            author, text = _agent_text(value)
+            target = routes.pop(author, None)
+            if target:
+                return {"เลือกส่งต่อ": route_text(author, target), "หมายเหตุ": "การเลือกผู้เชี่ยวชาญมาจากโมเดล อาจต่างกันในแต่ละครั้ง"}
+            return {"ตอบโดย": author or "เอเจนต์", "คำตอบ": text}
         return None
 
     def serialize_value(self, value):
@@ -139,9 +190,32 @@ def install_readable() -> bool:
     def serialize_request(self, request_data):
         return summary(request_data) or request_original(self, request_data)
 
+    async def convert(self, event, context):
+        """Name the handoff route readably and hide cards of agents only given the conversation (should_respond=False)."""
+        if getattr(event, "type", None) == "handoff_sent" and type(event.data).__name__ == "HandoffSentEvent":
+            routes[event.data.source] = event.data.target
+            events = list(await convert_original(self, event, context))
+            for item in events:
+                if isinstance(getattr(item, "data", None), dict):
+                    item.data["data"] = f"ส่งต่อคำถาม: {route_text(event.data.source, event.data.target)}"
+            return events
+        quiet = context.setdefault("lab5_quiet", {})
+        executor_id = getattr(event, "executor_id", None)
+        data = getattr(event, "data", None)
+        kind = getattr(event, "type", None)
+        if kind == "executor_invoked" and type(data).__name__ == "AgentExecutorRequest" and not data.should_respond:
+            quiet[executor_id] = quiet.get(executor_id, 0) + 1
+            return []
+        if kind == "executor_completed" and quiet.get(executor_id):
+            quiet[executor_id] -= 1
+            return []
+        return await convert_original(self, event, context)
+
     serialize_value._lab5_readable = True
+    convert._lab5_original = convert_original
     MessageMapper._serialize_value = serialize_value
     MessageMapper._serialize_request_data = serialize_request
+    MessageMapper._convert_workflow_event = convert
     return True
 
 
