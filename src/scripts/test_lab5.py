@@ -145,9 +145,9 @@ class HandoffReadableTests(unittest.IsolatedAsyncioTestCase):
         from agent_framework_orchestrations import HandoffSentEvent
         from agent_framework_orchestrations._orchestration_request_info import AgentExecutorRequest
 
-        saved = (MessageMapper._serialize_value, MessageMapper._serialize_request_data, MessageMapper._convert_workflow_event)
-        self.addCleanup(lambda: [setattr(MessageMapper, n, f) for n, f in zip(
-            ("_serialize_value", "_serialize_request_data", "_convert_workflow_event"), saved)])
+        names = ("_serialize_value", "_serialize_request_data", "_convert_workflow_event", "_convert_agent_update")
+        saved = [getattr(MessageMapper, name) for name in names]
+        self.addCleanup(lambda: [setattr(MessageMapper, n, f) for n, f in zip(names, saved)])
         self.assertTrue(devui.install_readable())
         mapper, context = MessageMapper(), {"sequence_counter": 0, "item_id": "item", "response_id": "resp"}
         quiet = WorkflowEvent.executor_invoked("PolicyAgent", AgentExecutorRequest(messages=[], should_respond=False))
@@ -157,8 +157,21 @@ class HandoffReadableTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(await mapper._convert_workflow_event(real, context)), 1)
 
         sent = WorkflowEvent("handoff_sent", data=HandoffSentEvent("TriageAgent", "DataAgent"))
-        shown = (await mapper._convert_workflow_event(sent, context))[0]
-        self.assertIn("TriageAgent → DataAgent", shown.data["data"])
+        context["exec_item_TriageAgent"] = "exec_TriageAgent_1"
+        shown = await mapper._convert_workflow_event(sent, context)
+        self.assertIn("TriageAgent → DataAgent", shown[0].data["data"])
+        self.assertIn("TriageAgent → DataAgent", "".join(getattr(e, "delta", "") for e in shown))  # Triage card text
+
+        from agent_framework import Content
+        context.update({"current_executor_id": "DataAgent", "exec_item_DataAgent": "exec_DataAgent_1"})
+
+        def update(text):
+            return AgentResponseUpdate(contents=[Content.from_text(text)], role="assistant", author_name="DataAgent")
+
+        deltas = []
+        for text in ("คำตอบ", " ครบ", "คำตอบ ครบ"):  # the last one repeats the whole text
+            deltas += [e.delta for e in await mapper._convert_agent_update(update(text), context) if hasattr(e, "delta")]
+        self.assertEqual("".join(deltas), "คำตอบ ครบ")
         updates = [AgentResponseUpdate(contents=[], role="assistant", author_name="TriageAgent")]
         self.assertIn("TriageAgent → DataAgent", mapper._serialize_value(updates)["เลือกส่งต่อ"])
 

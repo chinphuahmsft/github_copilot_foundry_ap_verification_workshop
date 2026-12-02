@@ -151,6 +151,7 @@ def install_readable() -> bool:
     value_original = MessageMapper._serialize_value
     request_original = MessageMapper._serialize_request_data
     convert_original = getattr(MessageMapper._convert_workflow_event, "_lab5_original", MessageMapper._convert_workflow_event)
+    update_original = getattr(MessageMapper._convert_agent_update, "_lab5_original", MessageMapper._convert_agent_update)
     routes: dict[str, str] = {}  # source agent -> target agent, from the latest handoff
 
     def route_text(source: str, target: str) -> str:
@@ -185,10 +186,21 @@ def install_readable() -> bool:
         """Name the handoff route readably and hide cards of agents only given the conversation (should_respond=False)."""
         if getattr(event, "type", None) == "handoff_sent" and type(event.data).__name__ == "HandoffSentEvent":
             routes[event.data.source] = event.data.target
+            text = f"ส่งต่อคำถาม: {route_text(event.data.source, event.data.target)}"
             events = list(await convert_original(self, event, context))
             for item in events:
                 if isinstance(getattr(item, "data", None), dict):
-                    item.data["data"] = f"ส่งต่อคำถาม: {route_text(event.data.source, event.data.target)}"
+                    item.data["data"] = text
+            # The Triage card has no streamed text of its own, so give it the route as its output.
+            from agent_framework import AgentResponseUpdate, Content
+
+            context["current_executor_id"] = event.data.source
+            context["current_workflow_event_type"] = "output"
+            try:
+                update = AgentResponseUpdate(contents=[Content.from_text(text)], role="assistant", author_name=event.data.source)
+                events += list(await update_original(self, update, context))
+            finally:
+                context.pop("current_workflow_event_type", None)
             return events
         quiet = context.setdefault("lab5_quiet", {})
         executor_id = getattr(event, "executor_id", None)
@@ -202,8 +214,21 @@ def install_readable() -> bool:
             return []
         return await convert_original(self, event, context)
 
+    async def update(self, update_value, context):
+        """Skip the last streamed update when it only repeats the text already streamed to the same card."""
+        key = context.get(f"exec_item_{context.get('current_executor_id')}")
+        seen = context.setdefault("lab5_text", {})
+        text = getattr(update_value, "text", "") or ""
+        if key and text:
+            if seen.get(key) and text.strip() == seen[key].strip():
+                return []
+            seen[key] = seen.get(key, "") + text
+        return await update_original(self, update_value, context)
+
     serialize_value._lab5_readable = True
     convert._lab5_original = convert_original
+    update._lab5_original = update_original
+    MessageMapper._convert_agent_update = update
     MessageMapper._serialize_value = serialize_value
     MessageMapper._serialize_request_data = serialize_request
     MessageMapper._convert_workflow_event = convert
