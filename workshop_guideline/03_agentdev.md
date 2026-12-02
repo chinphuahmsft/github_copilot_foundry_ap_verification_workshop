@@ -45,17 +45,6 @@ python -m unittest discover -s src/backend -p 'test_*.py'
 cd src/frontend && npm run build
 ```
 
-## Improve the UI with the UX stand-in
-
-In a new Copilot chat, keep the general agent selected and request:
-
-```text
-Use the user-experience-standin to improve the frontend. Follow its review
-cycle, preserve behavior and Thai UI, then run the checks above.
-```
-
-Review the agent's three reports in `.github/ux-feedback/` and the delegated tool activity. The agent profile defines the persona, goals, output folder and report names.
-
 ## Use Copilot skills and agents
 
 In Copilot Chat, open **Open Customizations** or run **Chat: Open Customizations** from the Command Palette. Inspect **Agents**, **Instructions**, **Skills**, **Tools** and **MCP Servers**.
@@ -73,11 +62,15 @@ The skill creates learning files in the workspace. Review them before keeping or
 Next, open Copilot CLI in the VS Code integrated terminal and run:
 
 ```text
-/fleet In parallel, use @user-experience-standin to review the running app and use the workspace security-review skill in .github/skills/security-review/SKILL.md to review the app for vulnerabilities. Explain how /fleet delegates work to subagents and how to inspect their activity. Return separate findings; do not edit application code.
+/fleet In parallel, use user-experience-standin agent to review the running app and use /security-review to review the app for vulnerabilities.
 ```
 
 Use `/tasks` in Copilot CLI to inspect the reviews. Check that the UX agent and security-review **skill** were actually used. `/fleet` is a Copilot CLI command, not a VS Code Chat slash command.
 
+Review the agent's three reports in `.github/ux-feedback/` and the delegated tool activity. The agent profile defines the persona, goals, output folder and report names.
+
+
 **Checkpoint:** app starts, the selected sample's rules result is shown, all four sources are visible in their appropriate stages, and the offline checks pass.
 
 Continue to [Lab 4](04_foundry_portal.md).
+
