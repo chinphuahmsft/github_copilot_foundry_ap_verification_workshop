@@ -40,9 +40,20 @@ Select your portal agent, open **Code > Python** and follow the sample's authent
 
 ![Foundry Code tab](../images/lab4-foundry-code-tab.png)
 
-## Create an agent with Python
+## Create or update an agent with Python
 
-The script creates a **separate** prompt agent, `APPolicyAgent-<suffix>`. It does not update the portal agent or attach File Search.
+The script publishes a **separate** prompt agent, `APPolicyAgent-<suffix>`. If that name already exists,
+it creates a new version of the same agent with the current model, instructions and File Search configuration.
+It does not update the portal agent.
+It always selects the deployment named `gpt-6-luna`, ignoring `FOUNDRY_DEPLOYMENT_CHAT`.
+Your Foundry project must already have a deployment with that exact name serving `gpt-6-luna`; the script does not deploy models or fall back to another model.
+
+The script attaches File Search using the policy-indexing helper from [script 03](../src/scripts/03_vector_search.py).
+By default, it uploads [the fictional Contoso policy PDF](../data/Contoso_AP_Invoice_Policy.pdf) to a new vector store and waits for indexing.
+To reuse a policy store, set `AP_POLICY_VECTOR_STORE_ID` in `.env` to a store accessible in the same project.
+The script refuses to publish if the store is empty or not fully indexed.
+The store and uploaded files are retained after successful publication so the agent can search them.
+If publication fails, the script deletes only the store and files it created, never a reused store.
 
 If `az` is not installed in your Debian/Ubuntu Codespace, install it with Microsoft's script. This requires internet access and `sudo`, and adds the Azure CLI package to the environment:
 
@@ -66,7 +77,10 @@ Then run:
 python -m src.scripts.10_publish_policy_agent
 ```
 
-Find the new agent in **Build > Agents** and compare its model and instructions with your portal agent. If the name already exists, choose another suffix.
+Find the agent's latest version in **Build > Agents** and compare its model and instructions with your portal agent.
+Rerun with the same suffix to publish an updated version, or choose another suffix to create a separate agent.
+Check that File Search is attached and try the policy questions above. Keep the printed vector store ID if you want to reuse it;
+when the agent is no longer needed, remove the agent and any newly created policy store/files through Foundry.
 
 **Takeaway:** instructions guide the agent; File Search provides relevant policy evidence. This Foundry agent does not automatically use Copilot skills.
 

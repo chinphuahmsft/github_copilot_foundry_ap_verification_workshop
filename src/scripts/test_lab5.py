@@ -1,8 +1,10 @@
 """Offline regression tests for the prepared Lab 5 workflows."""
 
 import importlib
+import os
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from agent_framework.openai import OpenAIChatClient
 
@@ -46,6 +48,92 @@ class FixtureTests(unittest.TestCase):
             model="test", azure_endpoint="https://example.openai.azure.com", api_key="test"
         )
         self.assertIsNotNone(handoff.build_handoff(client))
+
+
+class PublishTests(unittest.TestCase):
+    def setUp(self):
+        self.project = MagicMock()
+        self.client = self.project.get_openai_client.return_value.__enter__.return_value
+        self.client.vector_stores.retrieve.return_value = SimpleNamespace(
+            status="completed", file_counts=SimpleNamespace(total=2, completed=2)
+        )
+        self.policy = importlib.import_module("src.scripts.03_vector_search")
+        self.environment = patch.dict(os.environ, {
+            "AP_AGENT_SUFFIX": "learner-12",
+            "FOUNDRY_PROJECT_ENDPOINT": "https://example.services.ai.azure.com/api/projects/test",
+            "FOUNDRY_DEPLOYMENT_CHAT": "different-model",
+        })
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+
+    def run_publish(self):
+        with patch("azure.identity.DefaultAzureCredential"), \
+                patch("azure.ai.projects.AIProjectClient") as project_class, \
+                patch("builtins.print"):
+            project_class.return_value.__enter__.return_value = self.project
+            publish.main()
+
+    def test_pins_model_and_attaches_retained_policy_store(self):
+        for created in (True, False):
+            with self.subTest(created=created), patch.object(
+                self.policy, "ensure_policy_vector_store",
+                return_value=("store", created, ["file-1", "file-2"] if created else []),
+            ) as ensure:
+                self.run_publish()
+                ensure.assert_called_once_with(self.client)
+                definition = self.project.agents.create_version.call_args.kwargs["definition"]
+                self.assertEqual(definition.model, "gpt-6-luna")
+                self.assertEqual(definition.tools[0].type, "file_search")
+                self.assertEqual(definition.tools[0].vector_store_ids, ["store"])
+                self.client.vector_stores.delete.assert_not_called()
+                self.client.files.delete.assert_not_called()
+
+    def test_republishing_creates_versions_under_the_same_agent_name(self):
+        self.project.agents.create_version.side_effect = [
+            SimpleNamespace(name="APPolicyAgent-learner-12", version=str(version))
+            for version in (1, 2)
+        ]
+        with patch.object(
+            self.policy, "ensure_policy_vector_store", return_value=("store", False, []),
+        ):
+            self.run_publish()
+            self.run_publish()
+        self.assertEqual(self.project.agents.create_version.call_count, 2)
+        for call in self.project.agents.create_version.call_args_list:
+            self.assertEqual(call.kwargs["agent_name"], "APPolicyAgent-learner-12")
+            self.assertEqual(call.kwargs["definition"].model, "gpt-6-luna")
+            self.assertEqual(call.kwargs["definition"].tools[0].vector_store_ids, ["store"])
+        self.project.agents.get.assert_not_called()
+
+    def test_publish_failure_cleans_up_only_new_resources(self):
+        self.project.agents.create_version.side_effect = RuntimeError("deployment unavailable")
+        for created in (True, False):
+            self.client.reset_mock()
+            with self.subTest(created=created), patch.object(
+                self.policy, "ensure_policy_vector_store",
+                return_value=("store", created, ["file-1"] if created else []),
+            ), self.assertRaisesRegex(RuntimeError, "deployment unavailable"):
+                self.run_publish()
+            if created:
+                self.client.vector_stores.delete.assert_called_once_with("store")
+                self.client.files.delete.assert_called_once_with("file-1")
+            else:
+                self.client.vector_stores.delete.assert_not_called()
+                self.client.files.delete.assert_not_called()
+
+    def test_incomplete_index_is_not_published(self):
+        for status, total, completed in (
+            ("in_progress", 2, 1), ("completed", 2, 1), ("completed", 0, 0),
+        ):
+            self.client.vector_stores.retrieve.return_value = SimpleNamespace(
+                status=status, file_counts=SimpleNamespace(total=total, completed=completed)
+            )
+            with self.subTest(status=status, total=total, completed=completed), patch.object(
+                self.policy, "ensure_policy_vector_store", return_value=("store", False, []),
+            ), self.assertRaisesRegex(RuntimeError, "not fully indexed"):
+                self.run_publish()
+        self.project.agents.create_version.assert_not_called()
+        self.client.vector_stores.delete.assert_not_called()
 
 
 class WorkflowTests(unittest.IsolatedAsyncioTestCase):

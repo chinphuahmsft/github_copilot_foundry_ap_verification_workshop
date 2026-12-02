@@ -61,8 +61,16 @@ The skill creates learning files in the workspace. Review them before keeping or
 
 Next, open Copilot CLI in the VS Code integrated terminal and run:
 
+```
+copilot
+```
+
 ```text
 /fleet In parallel, use user-experience-standin agent to review the running app and use /security-review to review the app for vulnerabilities.
+```
+
+```
+Please implement/improve UI based on the UX feedback
 ```
 
 Use `/tasks` in Copilot CLI to inspect the reviews. Check that the UX agent and security-review **skill** were actually used. `/fleet` is a Copilot CLI command, not a VS Code Chat slash command.

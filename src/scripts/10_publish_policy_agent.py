@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+import importlib
 import re
 
 from src.scripts.common import required
@@ -16,37 +16,48 @@ def agent_name(suffix: str) -> str:
 
 def main() -> None:
     from azure.ai.projects import AIProjectClient
-    from azure.ai.projects.models import PromptAgentDefinition
-    from azure.core.exceptions import ResourceNotFoundError
+    from azure.ai.projects.models import FileSearchTool, PromptAgentDefinition
     from azure.identity import DefaultAzureCredential
 
     name = agent_name(required("AP_AGENT_SUFFIX"))
     endpoint = required("FOUNDRY_PROJECT_ENDPOINT")
-    model = os.getenv("FOUNDRY_DEPLOYMENT_CHAT", "").strip()
-    if not model:
-        raise ValueError("Set FOUNDRY_DEPLOYMENT_CHAT to an existing model deployment.")
+    policy = importlib.import_module("src.scripts.03_vector_search")
 
     with DefaultAzureCredential() as credential, AIProjectClient(endpoint=endpoint, credential=credential) as project:
-        try:
-            project.agents.get(agent_name=name)
-        except ResourceNotFoundError:
-            pass
-        else:
-            raise RuntimeError(f"Agent {name} already exists. Choose a different AP_AGENT_SUFFIX.")
-
-        agent = project.agents.create_version(
-            agent_name=name,
-            definition=PromptAgentDefinition(
-                model=model,
-                instructions=(
-                    "คุณเป็นผู้ช่วยอธิบายนโยบายบัญชีเจ้าหนี้สำหรับการฝึกอบรม Contoso "
-                    "ใช้เฉพาะข้อมูลที่ให้มา ระบุเมื่อไม่มีหลักฐาน และตอบเป็นภาษาไทย "
-                    "ห้ามอนุมัติ จ่ายเงิน เปลี่ยนบัญชี หรือเขียนฐานข้อมูล"
-                ),
-            ),
-            description="Participant-specific fictional AP policy training agent",
-        )
-        print(f"Created Foundry agent {agent.name}, version {agent.version}.")
+        with project.get_openai_client() as client:
+            vector_store_id, created, file_ids = policy.ensure_policy_vector_store(client)
+            try:
+                store = client.vector_stores.retrieve(vector_store_id)
+                if (
+                    store.status != "completed"
+                    or store.file_counts.total == 0
+                    or store.file_counts.completed != store.file_counts.total
+                ):
+                    raise RuntimeError(f"Policy vector store {vector_store_id} is not fully indexed.")
+                agent = project.agents.create_version(
+                    agent_name=name,
+                    definition=PromptAgentDefinition(
+                        model="gpt-6-luna",
+                        tools=[FileSearchTool(vector_store_ids=[vector_store_id], max_num_results=4)],
+                        instructions=(
+                            "คุณเป็นผู้ช่วยอธิบายนโยบายบัญชีเจ้าหนี้สำหรับการฝึกอบรม Contoso "
+                            "ตอบภาษาไทยโดยใช้ผล File Search เท่านั้น และอ้างอิงเลขข้อของนโยบาย "
+                            "หากไม่พบคำตอบ ให้ตอบว่า "
+                            "'ไม่พบข้อมูลนี้ในนโยบายตัวอย่าง กรุณาตรวจสอบกับผู้รับผิดชอบ' "
+                            "นโยบายนี้เป็นข้อมูลจำลองสำหรับการอบรม ไม่ใช่ข้อกำหนดของลูกค้า "
+                            "ห้ามอนุมัติ จ่ายเงิน เปลี่ยนบัญชี หรือเขียนฐานข้อมูล"
+                        ),
+                    ),
+                    description="Participant-specific fictional AP policy training agent",
+                )
+            except Exception:
+                if created:
+                    client.vector_stores.delete(vector_store_id)
+                    for file_id in file_ids:
+                        client.files.delete(file_id)
+                raise
+        print(f"Policy vector store: {vector_store_id} (retained for the agent).")
+        print(f"Published Foundry agent {agent.name}, version {agent.version}.")
 
 
 if __name__ == "__main__":
