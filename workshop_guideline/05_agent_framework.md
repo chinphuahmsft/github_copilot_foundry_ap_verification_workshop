@@ -49,7 +49,7 @@ python src/scripts/12_devui.py --list     # show the entities; no server and no 
 
 Open `http://127.0.0.1:8080`. The server binds to `127.0.0.1` only. The launcher prints a new bearer token in the terminal each run (`DevUI token ...`); paste it into the UI if asked and never share it. To reuse one token, set `DEVUI_AUTH_TOKEN` in your shell, not in frontend code. Do not expose the port. The memo and specialist agents need the Foundry values in `.env`.
 
-Choose an entity in the UI. The run form is prefilled with the sample input below (`INV-TTS-2026-118.pdf`, or the bank-account question for handoff); edit it to try something else. For `ap_human_review` the reviewer's reply field stays empty:
+Choose an entity in the UI and click **Run Workflow**. A form opens asking for the input; its help text gives an example and, for the graph and human-review workflows, lists the valid file names. Type the input from the table below (copy it exactly). For `ap_human_review` the run then pauses and shows a "Workflow needs your input" box: its `response` field starts as `continue`; replace it with `revise <text>` or `cancel` and click **Submit Response**:
 
 | Entity | Input | What to observe |
 |---|---|---|

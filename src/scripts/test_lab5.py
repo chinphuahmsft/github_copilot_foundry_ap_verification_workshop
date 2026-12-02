@@ -157,10 +157,11 @@ class DevUiTests(unittest.TestCase):
         start = scope["info"](str)
         self.assertIn(TTS, start["description"])
         self.assertIn(SOS, start["description"])
+        self.assertNotIn("default", start)  # a default would make DevUI run the form without showing it
         scope["__name__"] = "agent_framework_devui._executor"
         reply = eval("schema(str)", {"__name__": "agent_framework_devui._executor", "schema": _utils.generate_input_schema})
         self.assertIn("revise <ข้อความ>", reply["description"])
-        self.assertNotIn("default", reply)
+        self.assertEqual(reply["default"], "continue")
 
     def test_readable_serializer_replaces_only_the_two_workshop_dataclasses(self):
         from agent_framework_devui._mapper import MessageMapper
@@ -196,7 +197,7 @@ class DevUiTests(unittest.TestCase):
             self.assertEqual(len(devui.build_entities(("graph",))), 1)
             self.assertTrue(devui.build_entities(("graph",))[0].get_start_executor())
 
-    def test_prefill_sets_defaults_only_for_the_start_form(self):
+    def test_start_form_is_explained_but_not_prefilled_and_reply_shows_the_format(self):
         from agent_framework_devui import _utils
 
         original = _utils.generate_input_schema
@@ -205,11 +206,14 @@ class DevUiTests(unittest.TestCase):
         self.assertTrue(devui.install_prefill())  # idempotent
         server_globals = {"__name__": "agent_framework_devui._server", "schema": _utils.generate_input_schema}
         exec("def info(kind):\n    return schema(kind)", server_globals)
-        self.assertEqual(server_globals["info"](str)["default"], devui.SAMPLE_INPUT)
+        start = server_globals["info"](str)
+        self.assertNotIn("default", start)
+        self.assertIn(devui.SAMPLE_INPUT, start["description"])
         message = server_globals["info"](_utils.Message) if hasattr(_utils, "Message") else None
         if message:
-            self.assertEqual(message["properties"]["contents"]["default"], devui.SAMPLE_QUESTION)
-        # The reviewer's reply (requested outside the server module) is not prefilled.
+            self.assertNotIn("default", message["properties"]["contents"])
+            self.assertIn(devui.SAMPLE_QUESTION, message["properties"]["contents"]["description"])
+        # Outside the server and executor modules the schema is left as DevUI makes it.
         self.assertNotIn("default", _utils.generate_input_schema(str))
 
     def test_serves_on_localhost_only_and_explains_a_missing_package(self):

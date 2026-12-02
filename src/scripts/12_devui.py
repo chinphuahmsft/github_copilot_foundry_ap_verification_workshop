@@ -35,23 +35,30 @@ SAMPLE_QUESTION = "ใบแจ้งหนี้ขอเปลี่ยนบ�
 
 
 def _start_help() -> str:
-    return "ชื่อไฟล์ใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) พิมพ์ให้ตรงทุกตัวอักษร ตัวเลือก: " + ", ".join(sample_names())
+    return (
+        f"พิมพ์ชื่อไฟล์ใบแจ้งหนี้ตัวอย่าง (ข้อมูลสมมติ) ให้ตรงทุกตัวอักษร เช่น {SAMPLE_INPUT} "
+        "ตัวเลือกทั้งหมด: " + ", ".join(sample_names())
+    )
 
 
-QUESTION_HELP = "คำถามเป็นภาษาไทยเกี่ยวกับนโยบายการจ่าย ผลตรวจใบแจ้งหนี้ หรือข้อมูลการจ่ายเงินของข้อมูลตัวอย่าง"
+QUESTION_HELP = f"พิมพ์คำถามภาษาไทยเกี่ยวกับนโยบายการจ่าย ผลตรวจใบแจ้งหนี้ หรือข้อมูลการจ่ายเงินของข้อมูลตัวอย่าง เช่น {SAMPLE_QUESTION}"
 REPLY_FIELD = {
     "title": "คำตอบของผู้ตรวจทาน",
     "description": REPLY_HELP + " (ตัวอย่าง: revise เพิ่มคำอธิบายเรื่องราคา)",
+    "default": "continue",
 }
 
 
 def install_prefill() -> bool:
-    """Make DevUI's input forms clear: prefilled examples, field help and only the fields that matter.
+    """Make DevUI's input forms clear: field help with an example, and only the fields that matter.
 
     DevUI has no setting for these, but its forms are built from a JSON schema that it creates in
     generate_input_schema; the extra keys are added only for the start form (called from the server)
-    and for the reviewer's reply (called from the executor). Returns False, and the forms stay as DevUI
-    makes them, if the installed DevUI is organised differently.
+    and for the reviewer's reply (called from the executor). The start form deliberately has no
+    default: DevUI runs a form whose fields all have defaults at once when "Run Workflow" is clicked,
+    so the person would never see or edit the input. The reply is prefilled with "continue" to show
+    the format. Returns False, and the forms stay as DevUI makes them, if the installed DevUI is
+    organised differently.
     """
     try:
         from agent_framework_devui import _utils
@@ -68,11 +75,10 @@ def install_prefill() -> bool:
             return {**schema, **REPLY_FIELD}
         if not caller.endswith("_server"):
             return schema
-        if schema.get("type") == "string" and "default" not in schema:
+        if schema.get("type") == "string" and "description" not in schema:
             is_file = input_type is str
             return {
                 **schema,
-                "default": SAMPLE_INPUT if is_file else SAMPLE_QUESTION,
                 "title": "ชื่อไฟล์ใบแจ้งหนี้" if is_file else "คำถาม",
                 "description": _start_help() if is_file else QUESTION_HELP,
             }
@@ -82,8 +88,7 @@ def install_prefill() -> bool:
                 **schema,
                 "properties": {
                     "role": {**properties["role"], "default": "user", "description": "ใช้ user"},
-                    "contents": {**properties["contents"], "default": SAMPLE_QUESTION, "title": "คำถาม",
-                                 "description": QUESTION_HELP},
+                    "contents": {**properties["contents"], "title": "คำถาม", "description": QUESTION_HELP},
                 },
                 "required": ["role", "contents"],
             }
@@ -164,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     print("DevUI entities:")
     for name in names:
         print(f"  - {DESCRIPTIONS[name]}")
-    print(f"Run forms are prefilled with {SAMPLE_INPUT} (graph, human) or a sample question (handoff); results are shown as Thai text.")
+    print(f"Run forms explain the input, e.g. {SAMPLE_INPUT} (graph, human) or a sample question (handoff); results are shown as Thai text.")
     if args.list:
         return 0
 
