@@ -2,6 +2,29 @@
 
 **Time: 45 minutes.** Build a Thai AP demo with Copilot using the repository fixtures and rules. Client-specific rules remain unconfirmed.
 
+## The scenario in plain terms
+
+**AP (Accounts Payable) is money going out:** paying the suppliers we buy goods and services from. It is not money customers pay us (that is Accounts Receivable, AR, and not part of this workshop). In this story, Contoso, a fictional company, is the buyer, and suppliers send Contoso bills.
+
+Each purchase leaves a paper trail, and the app helps an AP officer check it at two moments:
+
+| Moment | Documents | Question |
+|---|---|---|
+| **Before we pay** | **PO** (purchase order: what Contoso ordered and agreed to pay), **Invoice** (the supplier's bill), **Tax Invoice** (the Thai VAT document from the supplier) | Do they agree on supplier, items, quantity and amount? If not, hold the bill for a person to review instead of paying it |
+| **After we pay** | **Bank Statement** (Contoso's bank account record) | Did the money we recorded as paid really leave our account, for the same amount? |
+
+```
+ Contoso ──PO──> Supplier ──Invoice + Tax Invoice──> Contoso AP
+                                                         │ before payment: compare PO / Invoice / Tax Invoice
+                                                         v
+                                          rules (verify_invoice): APPROVED / ON HOLD / REJECTED
+                                                         │ payment made by people, outside this app
+                                                         v
+                                          after payment: compare recorded payment with Bank Statement
+```
+
+The app only reads, compares and explains. It never approves, pays or changes the AP database; people do that. All companies, documents and amounts are synthetic.
+
 ## Plan and implement
 
 In Copilot Chat, choose **Plan** and use this prompt:
@@ -32,8 +55,8 @@ Then load the **four-source example**. Your generated layout may differ:
 
 ![Four-source historical review showing pre-payment documents and post-payment statement](../images/lab3-four-source-review.png)
 
-- **Before payment:** compare PO `PO-2026-0092`, invoice `INV-BEL-7702`, and tax invoice `TAX-BEL-7702`. The PO has no customer field in the sample database. Its THB 40,800 is before VAT; the invoice and tax invoice each show THB 43,656 including VAT. Dates describe different documents and need not be equal.
-- **After payment:** recorded net payment is THB 43,248 and statement entry `BST-004` is THB 42,800, a THB 448 difference for a person to investigate. The fictional payment already includes THB 408 withholding tax.
+- **Before payment:** compare PO `PO-2026-0092`, invoice `INV-BEL-7702`, and tax invoice `TAX-BEL-7702`. The PO has no customer field in the sample database (on a supplier's invoice the "customer" is Contoso, the buyer). Its THB 40,800 is before VAT; the invoice and tax invoice each show THB 43,656 including VAT. Dates describe different documents and need not be equal.
+- **After payment:** recorded net payment is THB 43,248 and statement entry `BST-004` is THB 42,800, a THB 448 difference for a person to investigate. The fictional payment already includes THB 408 withholding tax (in Thailand the buyer keeps a small percentage of some payments and pays it to the Revenue Department, so the supplier receives slightly less than the invoice total).
 - Separate fictional invoice and tax-invoice PDFs and their corresponding structured JSON fixtures are in `data/four_source/`. This example displays the JSON, not OCR output. Existing incoming invoice PDFs combine invoice and tax-invoice details; use them to practice CU Layout and GenAI extraction. Comparing independently uploaded invoice and tax-invoice PDFs is not provided by the supplied scripts.
 - This historical case is already paid. Do not rerun it as a new invoice: the existing verifier checks invoice history for duplicates. The comparison is not a decision, and only `verify_invoice` determines an invoice outcome. No payment or AP database update occurs.
 
