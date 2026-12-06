@@ -59,3 +59,11 @@ MISSION.md
 RESOURCES.md
 .github/ux-feedback
 assets/
+
+# Generated workshop overview presentation
+/ap-verification-overview.pptx
+/ap-verification-workshop.pptx
+/ap-verification-workshop-english.pptx
+
+# Lab 5 harness workpapers (file memory); draft notes, not AP records
+data/agent_workpapers/

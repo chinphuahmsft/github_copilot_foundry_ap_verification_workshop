@@ -1,6 +1,6 @@
 # Lab 5: Agent Framework workflows
 
-**Goal:** run Agent Framework scripts first, see the flow each one builds, open them in DevUI, then optionally view them in the Lab 3 app. The scripts show graph routing, human review and multi-agent handoff. **Time: 40 minutes.**
+**Goal:** run Agent Framework scripts first, see the flow each one builds, open them in DevUI, then optionally view them in the Lab 3 app. The scripts show graph routing, human review, multi-agent handoff and an agent harness. **Time: 55 minutes.**
 
 Use the Lab 3 app on a trusted local machine. The examples use fictional data. Only `verify_invoice` decides APPROVED, ON HOLD or REJECTED; AI drafts cannot approve, pay or write to the AP database.
 
@@ -84,6 +84,7 @@ print_flow(workflow, "ascii", notes=("Explain pauses or model-chosen routing her
 | Graph | A deterministic edge from the rules outcome |
 | Human review | A reviewer response resumes or cancels a paused draft |
 | Multi-agent | The model chooses an allowed specialist |
+| Harness (5.6) | The model plans todos; a person switches plan to execute; the harness loops until todos are done |
 
 Run the offline checks:
 
@@ -135,3 +136,93 @@ Also ask: `เปรียบเทียบยอดจ่ายสุทธิ
 ![Lab 3 four-source example used for the post-payment question](../images/lab3-four-source-review.png)
 
 **Optional after the workshop:** integrate the prepared memo agent into the reviewer app. Keep the existing rules result separate from the AI memo, and run the Lab 3 checks.
+
+## 5.6 Build an AP Controller with an agent harness (15 minutes)
+
+`create_harness_agent` ([Agent Framework harness samples](https://github.com/microsoft/agent-framework/tree/main/python/samples/02-agents/harness)) wraps one agent with planning, modes, skills, background subagents, file memory and context compaction. `src/scripts/13_harness_agent.py` applies it to AP work.
+
+### First, which money are we talking about?
+
+A company has two money flows. **Accounts Receivable (AR)** is money coming in: customers pay us and we check it arrived. **Accounts Payable (AP)** is money going out: we pay the suppliers who sold us goods or services (materials, transport, rent). This workshop is only about AP, the money going out.
+
+Most companies do not pay each supplier bill the moment it arrives. They collect the approved bills and pay them together in one batch on a fixed day, for example every Friday. That batch is called a **payment run**. "Can we transfer on Friday?" means: of the supplier bills due this week, which are safe to include in Friday's batch? The risks are paying the wrong amount, paying for goods we never received, or sending money to a scammer's bank account. After the transfer, AP also checks the bank statement to confirm the money actually left our account for the right amount.
+
+```
+ Customers ──pay us──> [ our company ] ──Friday payment run──> Suppliers
+     (AR: money in,          │            (AP: money out,
+      not this workshop)     │             this workshop)
+                             v
+                bills checked before paying,
+                bank checked after paying
+```
+
+### As-is: what happens today before a payment run
+
+> Illustrative workshop story. Contoso, its data and the times below are synthetic assumptions for discussion, not measured client figures or confirmed client process.
+
+The system already does the per-document work: OCR reads each PO, invoice and tax invoice, and the rules (`verify_invoice`) mark each bill APPROVED, ON HOLD or REJECTED. But the decision "can we press transfer on Friday?" is still put together by hand. An AP officer exports the rule results to a spreadsheet, filters which bills are clear, and opens each held bill to understand why. They compare the bank account on suspicious invoices against the vendor master, and download the bank statement to tick off each recorded payment line by line. They search the policy PDF for the clause that explains each hold, then write a summary email to the CFO and separate emails to every supplier that must fix something. The information exists, but it is spread across four places (rule results, AP database, bank statement, policy), so the work is slow, repetitive and easy to get wrong under Friday time pressure. A changed bank account or an unmatched bank debit can slip through simply because nobody had time to cross-check it.
+
+### Why an agent, if the system already checks invoices?
+
+Rules answer "is this one invoice correct?". The payment run needs "across everything, what is safe to pay, what is risky, who must act, and what do we tell them?". That is a multi-step, cross-source job, which is what an agent harness is for:
+
+- **Plans first, acts after approval.** It lists the steps as todos, and a person approves the plan before anything runs.
+- **Works in parallel.** Three specialist subagents run at the same time: one reads rule results, one compares AP with the bank, one finds the policy clauses.
+- **Follows a checklist.** Skills hold the team's how-to (for example `payment-run-check`), so every run follows the same steps.
+- **Produces real paperwork.** It writes a 1-page CFO brief and supplier email drafts as files, with every case accounted for.
+- **Stays inside controls.** Code decides outcomes and totals. The agent cannot approve, pay or write to the AP database, and every tool call is logged.
+
+It never redoes OCR or changes a rule outcome. It removes the manual gathering, cross-checking and writing around those results.
+
+### What it reduces (illustrative)
+
+| Step before a payment run | As-is (manual) | With the agent |
+|---|---|---|
+| Collect rule results and sort bills into pay / hold | ~30 min (export, filter) | seconds (`payment_run_triage`) |
+| Check for changed bank accounts (fraud signal) | ~20 min, often skipped | automatic, every bill |
+| Match recorded payments to the bank statement | ~45 min (line by line) | seconds (`reconcile_payments_to_bank`) |
+| Find the policy clause for each exception | ~20 min (search the PDF) | `PolicyResearcher`, in parallel |
+| Write the CFO summary and supplier emails | ~45 min | drafts in ~2 to 4 min, person reviews ~10 min |
+| **Total per run** | **~2 to 3 hours** | **~15 minutes, mostly human review** |
+
+Treat these as starting assumptions to validate with the client's AP team (volume per run, how often fraud checks are skipped, who signs off). The bigger win is consistency: every run checks every bill, bank line and supplier the same way, and leaves an audit trail.
+
+**Scenario (for non-accountants): the Friday payment run.** Before pressing "transfer", the finance team asks which bills are safe to pay, which to hold, which look like a scammer changed the bank account, and whether money the system says was paid really left the bank. The agent sorts every item into four lanes and creates two real files.
+
+| Lane | Meaning | Synthetic data |
+|---|---|---|
+| 🟢 โอนได้ | APPROVED by the rules | INV-SOS-2026-0415, INV-ENG-2026-001 (THB 70,667.00) |
+| 🔴 สงสัยมิจฉาชีพ | Invoice bank account differs from the vendor master | INV-CMP-2026-0057 (THB 28,676.00) |
+| 🟡 พักไว้ก่อน | Other ON HOLD / REJECTED (over-billing, short delivery) | INV-TTS-2026-118, INV-BEL-7781 (THB 154,312.00) |
+| 🔍 เงินไม่ตรงกับธนาคาร | Payments vs bank statement exceptions | INV-BEL-7702 (diff 448.00), INV-RPM-2026-10 (no debit, 81,600.00), BST-005 (unknown debit, 5,000.00) |
+
+| Harness part | AP Controller use |
+|---|---|
+| Instructions | Thai controller role, as-of date, guardrails: rules decide outcomes; no approval, payment or AP DB write |
+| Skills (`src/scripts/harness_skills/`) | `payment-run-check` (this scenario), `ap-pre-payment-review`, `ap-payment-reconciliation`, `ap-exception-aging`, `ap-close-workpaper`, plus the existing `ap-review-memo` |
+| Background subagents | `InvoiceVerifier` (rules, `payment_run_triage`), `LedgerAnalyst` (reconciliation, aging, SELECT), `PolicyResearcher` (policy sections), run in parallel |
+| Lead tools | `save_cfo_brief` and `save_supplier_followups` write fixed-name files. Code writes lanes, totals, next step and owner per case; the model writes only the plain-language comment and the draft messages. If a case has no draft, the tool replies `MISSING` and keeps earlier drafts, so the agent retries only the gaps |
+| Todos + plan/execute | Starts in `plan`. The agent cannot switch mode itself (`expose_mode_set=False`); a person approves the plan in the console picker or types `/mode execute`. In execute it loops while todos remain (max 6) |
+| Middleware | `plan_mode_guard` blocks subagent tasks and file writes in plan mode; `plan_finish_guard` removes tool access once the plan's todos exist, so a small model returns the plan instead of looping; every tool call is appended to `data/agent_workpapers/audit_log.jsonl` |
+| File memory | Files in `data/agent_workpapers/<session-id>/` (gitignored). Drafts, not AP records, never sent |
+| Console (`src/scripts/harness_console/`) | The terminal UI from the Agent Framework [build your own claw](https://github.com/microsoft/agent-framework/tree/main/python/samples/02-agents/harness/build_your_own_claw) samples, vendored unchanged (MIT), plus a `/files` command |
+
+Numbers come from code in `src/scripts/ap_finance_tools.py` (`payment_run_triage`, `verify_all_sample_invoices`, `reconcile_payments_to_bank`, `open_invoice_aging`), so the model explains results instead of calculating them.
+
+```bash
+python src/scripts/13_harness_agent.py --describe   # offline: instructions, skills, subagents, tools
+python src/scripts/13_harness_agent.py              # interactive console
+python src/scripts/13_harness_agent.py --once       # non-interactive: plan, auto-approve, execute, print the answer
+python src/scripts/ap_finance_tools.py              # offline: the numbers the subagents will report
+```
+
+In the console paste the Friday prompt (also shown by `--describe`):
+
+`วันศุกร์นี้ (2026-11-27) เราจะกดโอนเงินให้ซัพพลายเออร์ ระบบอ่านและตรวจใบแจ้งหนี้ทุกใบไปแล้ว ก่อนกดโอนช่วยบอกหน่อยว่า บิลไหนโอนได้ บิลไหนต้องพักไว้ บิลไหนดูเหมือนมิจฉาชีพแอบเปลี่ยนเลขบัญชี และเงินที่ระบบบอกว่าจ่ายไปแล้ว ออกจากบัญชีธนาคารจริงไหม แล้วทำสรุป 1 หน้าให้ CFO กับร่างอีเมลถึงซัพพลายเออร์ที่ต้องตามเรื่อง เป็นไฟล์จริง`
+
+In plan mode the agent answers with a plan and a picker: choose the approve option (or type `/mode execute`). Then type `/files` to see `payment-run-brief-2026-11-27.md` and `supplier-followups-2026-11-27.md`. Commands: `/todos`, `/mode [plan|execute]`, `/files`, `/session-export <file>`, `/exit`. Follow-up prompts: `มีเงินออกจากบัญชี 5,000 บาทที่ไม่รู้ที่มา น่าจะเป็นอะไร ต้องถามใคร`, `ถ้าโอนเฉพาะบิลที่ปลอดภัย ศุกร์นี้ต้องเตรียมเงินเท่าไหร่`.
+
+Observe: which skills load, the todos, three subagents running in parallel, the `MISSING` retry on supplier drafts, the two files and `audit_log.jsonl`. The model's wording can vary (and a small model like gpt-4o-mini makes mistakes in its own comment); the code-written lanes and totals must not.
+
+**Checkpoint:** name one control enforced by the prompt and one enforced by code, and explain why a finance harness needs the second kind.
+

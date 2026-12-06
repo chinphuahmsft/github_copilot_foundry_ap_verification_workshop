@@ -7,6 +7,9 @@ python-multipart>=0.0.18
 agent-framework-core>=1.26.0,<2
 agent-framework-openai>=1.18.0,<2
 agent-framework-orchestrations>=1.4.0,<2
+# Terminal UI for src/scripts/13_harness_agent.py (vendored harness_console)
+textual>=6.2.1,<7
+rich>=13.7.1
 # Pre-release; used by src/scripts/12_devui.py (Lab 5 DevUI)
 agent-framework-devui>=1.0.0b261112,<2
 azure-ai-projects>=2.3.0,<3
