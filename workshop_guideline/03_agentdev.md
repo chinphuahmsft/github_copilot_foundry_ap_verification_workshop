@@ -47,11 +47,52 @@ python -m uvicorn src.backend.main:app --host 127.0.0.1 --port 8000 --reload
 cd src/frontend && npm install && npm run dev -- --host 127.0.0.1
 ```
 
-Open `http://localhost:5173`. Load a sample, verify it, open the top queue item, and ask why it needs review. File extraction and chat use Azure; sample loading and rule checks are offline.
+Open `http://localhost:5173`. In this example, the initial app has three tabs: **ตรวจใบแจ้งหนี้** (review one invoice), **คิวผู้ตรวจทาน** (reviewer queue) and **ตัวอย่าง 4 แหล่งข้อมูล** (four-source example), plus an AP chat panel on the right. A context strip at the top reminds everyone this is AP: money Contoso pays out, checked before payment and reconciled after. File extraction and chat answers about policy use Azure; sample loading, rule checks and evidence are offline.
 
-![Review app using synthetic sample data](../images/lab3-ap-app-current.png)
+The images in this section show one build *before* the fleet exercise. Your generated layout may differ. The UX review can identify misleading labels or stale chat context in this initial version; the later section describes one possible improvement.
 
-Then load the **four-source example**. Your generated layout may differ:
+Every check should answer "where did this number come from, what was it compared with, and which rule applied" (`data/requirements.txt` section 6.1).
+
+### 1. Review one invoice
+
+Load sample `INV-TTS-2026-118.pdf`. The outcome **ON HOLD** comes from `verify_invoice`. Below it, the app states where the invoice values came from (sample JSON, not OCR, so no page number is claimed) and which database was queried (read-only in-memory SQLite from `data/ap_database.sql`).
+
+![Review tab: INV-TTS-2026-118 is ON HOLD with evidence for each check](../images/lab3-ap-app-current.png)
+
+The first non-passing check opens automatically. Each row is tagged by where it came from:
+
+| Tag | Example for the price check | Where it comes from |
+| --- | --- | --- |
+| ใบแจ้งหนี้ (invoice) | `lines[0].unit_price` = 1,250.00 THB | `data/invoices/ground_truth.json`, key `"INV-TTS-2026-118.pdf"` |
+| ฐานข้อมูล AP (database) | `po_lines.unit_price` = 1,150.00 THB | row `po_number=PO-2026-0102, line_no=1`, query #5 |
+| ค่าคำนวณ (computed) | +8.7% | formula `(invoice price - PO price) / PO price x 100` |
+| เกณฑ์ในกฎ (rule constant) | 2% | `PRICE_TOLERANCE_PCT` in `src/scripts/verify.py` |
+
+Open **ดูคำค้นฐานข้อมูล** to see the exact SQL, its parameters and the rows returned. **กฎที่ใช้** shows policy section 3.2 on page 1 of `data/Contoso_AP_Invoice_Policy.pdf`; the page is read from the PDF text, not guessed, and the link opens that page.
+
+![Evidence card: invoice field, PO line from the database, computed difference, rule constant, real SQL and policy page](../images/lab3-evidence-provenance.png)
+
+### 2. Edit a value
+
+Change the first line's unit price to 1150. The field is highlighted as user-edited and a banner says the result below still belongs to the old data until you press **ตรวจตามนโยบาย** again. The chat stops using the stale result.
+
+![Edited unit price with the out-of-date banner](../images/lab3-edited-stale.png)
+
+### 3. Ask the chat
+
+With a result open, ask **ทำไมรายการนี้ถูกพักไว้** (why is this on hold?). The answer repeats the same evidence as the cards: field paths, table and keys, formulas, constants and policy pages. It does not invent new numbers.
+
+![Chat answer citing invoice fields, PO rows, formulas and policy pages](../images/lab3-chat-evidence.png)
+
+### 4. Reviewer queue
+
+Open **คิวผู้ตรวจทาน**. Items are sorted by a priority score (for ordering only, not an approval). The queue lives in `data/review_queue.sqlite3`, separate from the AP database. Click the top item to see its result and evidence, or ask the chat about it.
+
+![Reviewer queue with INV-BEL-7781 at the top and its quantity evidence](../images/lab3-review-queue.png)
+
+### 5. Four-source example
+
+Open **ตัวอย่าง 4 แหล่งข้อมูล**. Every cell names its source: a JSON field in `data/four_source/`, or `table.column (keys)` plus the query number. Missing data shows **ไม่มีข้อมูลในแหล่งนี้** instead of a blank.
 
 ![Four-source historical review showing pre-payment documents and post-payment statement](../images/lab3-four-source-review.png)
 
@@ -89,19 +130,38 @@ copilot
 ```
 
 ```text
-/fleet In parallel, use user-experience-standin agent to review the running app and use /security-review to review the app for vulnerabilities.
+/fleet In parallel, use user-experience-standin agent to review the running app and use /security-review to review the app for vulnerabilities. Additionally, add a dashboard showing payable review timelines and dates in a future calendar. Use a locally supplied dashboard reference image if available.
 ```
 
-```
-Please implement/improve UI based on the UX feedback
+```text
+Please implement the UX feedback while keeping the existing verification rules and safeguards.
 ```
 
 Use `/tasks` in Copilot CLI to inspect the reviews. Check that the UX agent and security-review **skill** were actually used. `/fleet` is a Copilot CLI command, not a VS Code Chat slash command.
 
-Review the agent's three reports in `.github/ux-feedback/` and the delegated tool activity. The agent profile defines the persona, goals, output folder and report names.
+Review the agent's reports in `.github/ux-feedback/` and the delegated tool activity. The agent profile defines the persona, goals, output folder and three-pass review cycle. Review security findings and proposed fixes before applying them.
 
+### Example: after the fleet exercise
 
-**Checkpoint:** app starts, the selected sample's rules result is shown, all four sources are visible in their appropriate stages, and the offline checks pass.
+The following describes one possible result after the dashboard and UX improvements. The layout, dates and totals in your generated app may differ. All records and rules shown are fictional workshop examples, not confirmed client requirements.
+
+1. Open **ภาพรวมเจ้าหนี้**. The summary and aging chart use the recorded due dates and the selected reference date. Invoice totals include VAT and are not confirmed net outstanding balances; paid history is excluded. Select a row to inspect its dates and source.
+
+   ![After fleet: payables overview with totals by currency and an aging chart by due date](../images/lab3-fleet-dashboard.png)
+
+2. In **ปฏิทินติดตาม**, move to another month or select a date. Due dates from the fixtures and manually planned review dates are different markers. A future month can be empty: the app does not invent future invoices. To try a personal plan, select an item, choose a review date and select **บันทึกแผนตรวจทาน**. The plan stays in this browser; it does not change the due date, AP database, verification result or payment.
+
+   ![After fleet: payable list with filters beside the follow-up calendar of due dates and review plans](../images/lab3-fleet-calendar.png)
+
+3. Open **คิวผู้ตรวจทาน** and select an item. The card shows the priority score, amount, due date and grouped reasons. For `INV-CMP-2026-0057`, the failed bank-account check states that the account does **not** match the vendor record. The selected queue item is also the chat context; no item-specific prompt is shown for general chat.
+
+   ![After fleet: reviewer queue with score, amount, due date and reasons; INV-CMP-2026-0057 shows the bank-account mismatch](../images/lab3-fleet-queue.png)
+
+In **ตรวจใบแจ้งหนี้**, the original document can be opened beside the editable fields when there is room. Open **ดูหลักฐาน** and **รายละเอียดทางเทคนิค** to inspect comparisons, provenance and SQL; loading sample JSON is still not OCR. The renamed **ตัวอย่างเทียบหลังจ่าย (ดูประกอบเท่านั้น)** tab is a read-only, already-paid historical example, not a new payment task.
+
+![After fleet: review tab with editable fields beside the read-only original PDF](../images/lab3-fleet-review.png)
+
+**Checkpoint:** the app starts, the selected sample's rules result and evidence are shown, the dashboard separates source due dates from local review plans, the historical comparison is clearly labeled, and the offline checks pass.
 
 Continue to [Lab 4](04_foundry_portal.md).
 
