@@ -33,6 +33,10 @@ def config() -> dict[str, str]:
     return {
         "endpoint": endpoint,
         "api_key": required("FOUNDRY_API_KEY"),
+
+        # Separate Content Understanding resource authentication
+        "cu_api_key": required("FOUNDRY_CU_API_KEY"),
+
         "cu_endpoint": (
             os.getenv("FOUNDRY_CU_ENDPOINT", "").strip()
             or f"https://{resource}.cognitiveservices.azure.com/"

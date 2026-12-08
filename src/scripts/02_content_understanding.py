@@ -103,9 +103,13 @@ def _cu_url(cfg: dict[str, str], path: str) -> str:
 
 
 def _auth(cfg: dict[str, str], content_type: str | None = None) -> dict[str, str]:
-    headers = {"Ocp-Apim-Subscription-Key": cfg["api_key"]}
+    headers = {
+        "Ocp-Apim-Subscription-Key": cfg["cu_api_key"]
+    }
+
     if content_type:
         headers["Content-Type"] = content_type
+
     return headers
 
 
